@@ -1,0 +1,88 @@
+"""Speech-to-Text (ASR) for Telegram voice notes and call recordings.
+
+Uses Gemini native audio transcription when GEMINI_API_KEY is configured (accurate on
+Hinglish & regional Indian languages, zero extra RAM, no Windows Paddle/DLL conflicts),
+with an automatic local faster-whisper fallback (vad_filter=False).
+"""
+
+import logging
+from pathlib import Path
+
+from scam_explainer.config import settings
+
+logger = logging.getLogger(__name__)
+
+_MIME_TYPES = {
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".mp3": "audio/mp3",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".aac": "audio/aac",
+    ".flac": "audio/flac",
+}
+
+
+class AudioTranscriber:
+    def __init__(self, model_size: str = "base", compute_type: str = "int8") -> None:
+        self.model_size = model_size
+        self.compute_type = compute_type
+        self._whisper_model = None
+
+    def _transcribe_with_gemini(self, audio_path: Path) -> str:
+        from google import genai
+        from google.genai import types
+
+        mime_type = _MIME_TYPES.get(audio_path.suffix.lower(), "audio/ogg")
+        audio_bytes = audio_path.read_bytes()
+
+        client = genai.Client(api_key=settings.gemini_api_key)
+        resp = client.models.generate_content(
+            model=settings.gemini_model,
+            contents=[
+                types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+                (
+                    "Transcribe this audio accurately word-for-word in its spoken language "
+                    "(English, Hindi, Hinglish, or regional Indian language). "
+                    "Output ONLY the plain transcript text with no extra commentary."
+                ),
+            ],
+        )
+        text = (resp.text or "").strip()
+        logger.info("Transcribed audio via Gemini (%s): %d chars", settings.gemini_model, len(text))
+        return text
+
+    def _transcribe_with_whisper(self, audio_path: Path) -> str:
+        if self._whisper_model is None:
+            from faster_whisper import WhisperModel
+
+            logger.info("Loading faster-whisper model (%s, %s)...", self.model_size, self.compute_type)
+            self._whisper_model = WhisperModel(
+                self.model_size, device="cpu", compute_type=self.compute_type
+            )
+
+        # vad_filter=False avoids onnxruntime DLL conflicts with PaddlePaddle on Windows
+        segments, info = self._whisper_model.transcribe(
+            str(audio_path),
+            beam_size=1,
+            vad_filter=False,
+        )
+        text = " ".join(seg.text.strip() for seg in segments if seg.text and seg.text.strip()).strip()
+        logger.info(
+            "Transcribed audio via faster-whisper (%s): %d chars",
+            getattr(info, "language", "unknown"),
+            len(text),
+        )
+        return text
+
+    def transcribe(self, audio_path: Path) -> str:
+        """Transcribes an audio file (.ogg, .mp3, .wav, .m4a) into plain text."""
+        if settings.gemini_api_key:
+            try:
+                text = self._transcribe_with_gemini(audio_path)
+                if text:
+                    return text
+            except Exception as exc:
+                logger.warning("Gemini audio transcription failed, falling back to Whisper: %r", exc)
+
+        return self._transcribe_with_whisper(audio_path)

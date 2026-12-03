@@ -1,0 +1,15 @@
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.env
+.env.*
+*.db
+*.sqlite
+tests
+ml
+data/datasets
+models/muril_scam_clf

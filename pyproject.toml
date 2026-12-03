@@ -1,0 +1,13 @@
+[project]
+name = "scam-explainer"
+version = "0.1.0"
+description = "Multilingual scam explainer with Hindi voice-note warnings for elderly users"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100

@@ -1,0 +1,37 @@
+PhishGuardIN Source-Available No-Derivatives License (v1.0)
+Copyright (c) 2026 Satyam Kumar. All rights reserved.
+
+1. Permitted Use (Read & End-User Safety Only)
+The author grants you a limited, revocable, non-exclusive, non-transferable
+license solely to:
+  (a) Use the official PhishGuardIN Telegram bot (@PhishGuardINBot) to check
+      messages, screenshots, audio clips, and phone numbers for potential scams
+      for personal or family safety; and
+  (b) View the source code in this repository solely for transparency, security
+      inspection, or educational reading.
+
+2. Strict Restrictions (No Modification or Reuse)
+Without prior written permission from the copyright holder, you may NOT:
+  (a) Modify, adapt, translate, reverse-engineer, or create derivative works
+      from the Software, ML pipelines, prompts, or datasets;
+  (b) Copy, reuse, or incorporate any part of the Software into another project,
+      product, or repository;
+  (c) Redistribute, host, mirror, or deploy your own copy or modified version of
+      the Software;
+  (d) Sell, sublicense, monetize, or use the Software for any commercial
+      purpose; or
+  (e) Use the name "PhishGuardIN", "@PhishGuardINBot", or the author's name to
+      impersonate or endorse any other service.
+
+3. Ownership
+All rights, title, and intellectual property in the Software remain exclusively
+with the copyright holder. No rights are granted other than those expressly
+stated in Section 1.
+
+4. Cybersecurity & Warranty Disclaimer
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. SCAM DETECTION SCORES, OCR/ASR OUTPUTS, AND EXPLANATIONS ARE
+PROBABILISTIC AND PROVIDED FOR INFORMATIONAL SAFETY ASSISTANCE ONLY. THEY DO NOT
+CONSTITUTE LEGAL, FINANCIAL, OR OFFICIAL LAW-ENFORCEMENT ADVICE. IN NO EVENT
+SHALL THE AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY FINANCIAL LOSS, CLAIM,
+DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF OR RELIANCE ON THE SOFTWARE.

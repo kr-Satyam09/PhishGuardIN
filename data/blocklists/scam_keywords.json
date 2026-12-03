@@ -1,0 +1,135 @@
+{
+  "suspicious_tlds": [
+    "xyz", "top", "click", "tk", "ml", "ga", "cf", "vip", "icu",
+    "work", "buzz", "loan", "shop", "online", "site", "info", "live"
+  ],
+  "shortener_domains": [
+    "bit.ly", "tinyurl.com", "t.co", "rb.gy", "cutt.ly",
+    "is.gd", "shorturl.at", "tiny.cc", "ow.ly", "goo.gl"
+  ],
+  "official_allowlist_domains": [
+    "jio.com", "airtel.in", "myvi.in", "bsnl.co.in",
+    "sbi.co.in", "onlinesbi.sbi", "hdfcbank.com", "icicibank.com",
+    "axisbank.com", "indianbank.in", "pnbindia.in", "bankofbaroda.in",
+    "canarabank.com", "kotak.com", "unionbankofindia.co.in", "idfcfirstbank.com",
+    "paytm.com", "phonepe.com", "google.com", "npci.org.in",
+    "rbi.org.in", "uidai.gov.in", "epfindia.gov.in", "indiapost.gov.in",
+    "irctc.co.in", "incometax.gov.in", "sancharsaathi.gov.in",
+    "amazon.in", "flipkart.com", "myntra.com", "swiggy.com", "zomato.com",
+    "canva.com", "netflix.com", "hotstar.com", "spotify.com", "youtube.com",
+    "microsoft.com", "apple.com"
+  ],
+  "official_gov_suffixes": ["gov.in", "nic.in"],
+  "official_brand_domains": {
+    "sbi": ["sbi.co.in", "onlinesbi.sbi"],
+    "hdfc": ["hdfcbank.com"],
+    "icici": ["icicibank.com"],
+    "axis": ["axisbank.com"],
+    "indianbank": ["indianbank.in"],
+    "pnb": ["pnbindia.in"],
+    "paytm": ["paytm.com"],
+    "phonepe": ["phonepe.com"],
+    "jio": ["jio.com"],
+    "airtel": ["airtel.in"],
+    "canva": ["canva.com"],
+    "netflix": ["netflix.com"],
+    "amazon": ["amazon.in"],
+    "flipkart": ["flipkart.com"],
+    "rbi": ["rbi.org.in"],
+    "uidai": ["uidai.gov.in"],
+    "epfo": ["epfindia.gov.in"],
+    "indiapost": ["indiapost.gov.in"]
+  },
+  "brand_display_names": {
+    "indian bank": "Indian Bank",
+    "hdfc": "HDFC Bank",
+    "icici": "ICICI Bank",
+    "axis": "Axis Bank",
+    "yono": "SBI YONO",
+    "sbi": "SBI",
+    "pnb": "PNB",
+    "jio": "Jio",
+    "airtel": "Airtel",
+    "paytm": "Paytm",
+    "phonepe": "PhonePe",
+    "canva": "Canva",
+    "netflix": "Netflix",
+    "amazon": "Amazon",
+    "flipkart": "Flipkart",
+    "india post": "India Post",
+    "fedex": "FedEx",
+    "dhl": "DHL",
+    "irctc": "IRCTC",
+    "uidai": "Aadhaar"
+  },
+  "safe_branch_phrases": [
+    "visit nearest branch", "visit your nearest branch", "visit nearby branch",
+    "visit your home branch", "home branch", "base branch", "nearest bank branch",
+    "visit the branch", "contact your branch", "nearest branch"
+  ],
+  "legit_security_disclaimers": [
+    "do not share this otp", "never share otp", "do not share otp",
+    "not you?", "if not done by you", "if you did not request",
+    "call official number on card", "call customer care on back of card"
+  ],
+  "promotional_keywords": [
+    "data pack", "free data", "gb data", "recharge plan", "unlimited calls",
+    "canva", "netflix", "prime", "hotstar", "spotify", "subscription",
+    "12-month", "12 month", "6 month", "free trial", "coupon code",
+    "festive offer", "special offer", "extra data", "validity", "offer"
+  ],
+  "category_keywords": {
+    "utility_threat": [
+      "power will be disconnect", "electricity will be disconnect", "disconnected tonight",
+      "bill not update", "electricity officer", "gas connection will be disconnect",
+      "meter disconnect", "bijli kat jayegi", "bijli aaj raat", "light kat jayegi"
+    ],
+    "bank_kyc": [
+      "kyc expired", "kyc suspended", "update kyc immediately", "complete kyc",
+      "account will be blocked", "account is going to be blocked", "account has been suspended",
+      "account block today", "pan update immediately", "netbanking blocked", "yono blocked",
+      "khata band ho jayega", "verify your bank account", "re-kyc link"
+    ],
+    "digital_arrest": [
+      "digital arrest", "house arrest", "cbi officer", "enforcement directorate",
+      "narcotics bureau", "crime branch", "arrest warrant", "fir registered against",
+      "skype verification", "video call verification", "money laundering",
+      "customs seized your", "rbi safe account", "transfer to verification account"
+    ],
+    "parcel_customs": [
+      "parcel detained", "illegal items in parcel", "customs clearance fee",
+      "package held at customs", "redelivery fee", "address incomplete pay",
+      "courier seized", "parcel seized"
+    ],
+    "upi_lottery": [
+      "won lottery", "kbc winner", "kbc lucky draw", "enter upi pin to receive",
+      "upi pin enter karein", "processing fee for prize", "claim your prize money",
+      "accept collect request", "paise receive karne ke liye upi pin",
+      "won rs 25 lakh", "jeet liya hai lottery"
+    ],
+    "subscription_offer_scam": [
+      "free 12-month", "free 12 month", "free recharge for all", "free data for all users",
+      "claim free data", "free data pack", "free subscription", "free canva",
+      "free netflix", "free 3 month recharge", "pm free recharge",
+      "muft recharge", "muft data"
+    ],
+    "job_scam": [
+      "part time job daily", "work from home earn daily", "like youtube videos earn",
+      "telegram task job", "earn 5000 daily", "prepaid task", "hotel review job",
+      "ghar baithe kamaye"
+    ],
+    "relative_emergency": [
+      "lost my phone this is my new number", "urgent hospital emergency send money",
+      "accident ho gaya hai paise bhej do", "naye number se message",
+      "stuck at airport send money", "turant paise bhej do"
+    ]
+  },
+  "urgency_triggers": [
+    "immediately", "within 2 hours", "within 24 hours", "tonight at",
+    "today 9", "aaj raat", "turant", "last warning", "final notice",
+    "do not tell anyone", "do not tell family", "before midnight"
+  ],
+  "callback_triggers": [
+    "call", "contact", "sampark", "phone kare", "whatsapp", "officer", "helpline"
+  ]
+}

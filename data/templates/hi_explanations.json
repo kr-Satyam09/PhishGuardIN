@@ -1,0 +1,60 @@
+{
+  "categories": {
+    "utility_threat": {
+      "verdict_hi": "Savdhaan! Yeh ek nakli bijli ya gas bill ka message lag raha hai.",
+      "why_hi": "Bijli ya gas vibhag kabhi kisi anjaan personal mobile number par call karne ko nahi kehta, aur na hi raat ko achanak connection kaatne ki dhamki deta hai.",
+      "action_hi": "Is number par bilkul call na karein aur koi link na kholein. Tasalli ke liye apne parivar ke sadasya ya official bill app par hi check karein.",
+      "summary_en": "Likely Fake Utility Disconnection Scam. Utility providers do not threaten abrupt night disconnection via personal mobile numbers."
+    },
+    "bank_kyc": {
+      "verdict_hi": "Savdhaan! Yeh bank ka asli message nahi hai, yeh dhokhadhadi ho sakti hai.",
+      "why_hi": "Asli bank kabhi SMS ya WhatsApp ke link se KYC update nahi karwata aur na hi OTP ya PIN maangta hai.",
+      "action_hi": "Is link par bilkul click na karein aur apna OTP ya PIN kisi ko na batayein. Zaroorat ho toh sidhe apni bank branch jaayein ya card ke peeche likhe official number par call karein.",
+      "summary_en": "Likely Fake Bank KYC Phishing Scam. Banks never ask for KYC updates or OTPs via unofficial links."
+    },
+    "digital_arrest": {
+      "verdict_hi": "Ghabrayein nahi! Yeh ek nakli dhamki hai jise digital arrest scam kehte hain.",
+      "why_hi": "Asli police, CBI, ya court kabhi video call par giraftaar nahi karti aur na hi case khatam karne ke liye paise maangti hai.",
+      "action_hi": "Turant phone kaat dein, koi paisa na bhejein, aur turant apne parivar ke kisi bharosemand sadasya ko batayein. Zaroorat padne par 1930 cyber helpline par call karein.",
+      "summary_en": "Likely Digital Arrest / Impersonation Scam. Police and courts never conduct arrests or demand transfers over video calls."
+    },
+    "parcel_customs": {
+      "verdict_hi": "Savdhaan! Yeh nakli parcel ya customs ka scam lag raha hai.",
+      "why_hi": "Thag log dara kar kehte hain ki aapke naam ka parcel roka gaya hai taaki aap link kholein ya paise bhejein.",
+      "action_hi": "Koi fee na bhejein aur link par click na karein. Agar aapne koi parcel nahi mangwaya hai, toh is message ko delete kar dein.",
+      "summary_en": "Likely Fake Parcel / Customs Scam. Ignore payment demands or links for packages you did not expect."
+    },
+    "upi_lottery": {
+      "verdict_hi": "Savdhaan! Yeh inaam ya cashback ke naam par dhokhadhadi lag rahi hai.",
+      "why_hi": "Yaad rakhein, paise lene ke liye kabhi UPI PIN daalne ki zaroorat nahi hoti. UPI PIN sirf paise bhejne par lagta hai.",
+      "action_hi": "Kisi bhi collect request ko accept na karein aur apna UPI PIN na daalein. Is message ko delete kar dein.",
+      "summary_en": "Likely UPI / Lottery Fraud. You never need to enter your UPI PIN to receive money."
+    },
+    "relative_emergency": {
+      "verdict_hi": "Rukiye! Paise bhejne se pehle tasalli zaroor karein, yeh dhokhadhadi ho sakti hai.",
+      "why_hi": "Aajkal thag log rishtedaar ya dost ban kar naye number se emergency ka bahana bana kar paise maangte hain.",
+      "action_hi": "Is naye number par bharosa na karein. Apne rishtedaar ke purane saved number par khud call karke baat karein tabhi koi faisla lein.",
+      "summary_en": "Likely Relative-in-Trouble Impersonation Scam. Always call your family member back on their previously saved number."
+    },
+    "generic_scam": {
+      "verdict_hi": "Savdhaan! Is message mein dhokhadhadi ke sanket mile hain.",
+      "why_hi": "Is message mein jaldbazi dikhayi ja rahi hai ya aise link aur tarike istemaal kiye gaye hain jo aam taur par thagi mein dekhe jaate hain.",
+      "action_hi": "Kisi link par click na karein, koi app download na karein, aur paise ya OTP kisi ko na dein. Pehle parivar ke kisi sadasya se salaah lein.",
+      "summary_en": "Suspicious Message Detected. Avoid clicking links, installing files, or sharing OTPs until verified with family."
+    },
+    "safe": {
+      "verdict_hi": "Yeh message aam taur par surakshit lag raha hai.",
+      "why_hi": "Ismein koi sandigdh link, nakli app file, ya ajeeb dhamki nahi mili hai.",
+      "action_hi": "Phir bhi, hamesha savdhaan rahein. Agar yeh bank ya paise se juda message hai jo aapne nahi kiya, toh apne bank card ke peeche likhe official number par hi call karein.",
+      "summary_en": "Likely Safe / Routine Notification. No obvious phishing links or scam triggers found, though normal caution still applies."
+    }
+  },
+  "flag_notes_hi": {
+    "apk_download": "Ismein ek nakli app file download karne ka link hai jo phone hack kar sakta hai.",
+    "brand_spoofing": "Ismein diya gaya website link asli bank ya sarkari website ka nahi hai.",
+    "suspicious_tld": "Ismein diya gaya web link nakli website par le ja sakta hai.",
+    "shortened_url": "Ismein chhupa hua short link hai jisse asli website ka pata nahi chalta.",
+    "personal_callback_phone": "Ismein kisi anjaan personal mobile number par call karne ko kaha gaya hai.",
+    "urgency_pressure": "Ismein aapko darane aur turant kadam uthane ka dabaav dala ja raha hai."
+  }
+}

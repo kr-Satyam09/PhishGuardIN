@@ -1,0 +1,34 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local databases & temp test artifacts
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+test_long_audio.wav
+
+# Large Hugging Face model checkpoints (>100 MB GitHub limit)
+models/muril_scam_clf/
+*.safetensors
+*.bin
+*.pt
+
+# Active-learning exports & raw local scratch files
+data/datasets/processed/corrections_review.csv
+
+# IDE / OS
+.vscode/
+.DS_Store
+Thumbs.db
