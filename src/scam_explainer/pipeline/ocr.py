@@ -8,15 +8,23 @@ logger = logging.getLogger(__name__)
 
 
 class ScreenshotOCR:
-    """Lazy-loaded PaddleOCR v3 wrapper for English + Hindi screenshots."""
+    """Lazy-loaded PaddleOCR v3 wrapper with graceful fallback when PaddleOCR is omitted."""
 
     def __init__(self, lang: str | None = None) -> None:
         self.lang = lang or settings.ocr_lang
         self._engine: Any | None = None
+        self._unavailable: bool = False
 
-    def _get_engine(self) -> Any:
+    def _get_engine(self) -> Any | None:
+        if self._unavailable:
+            return None
         if self._engine is None:
-            from paddleocr import PaddleOCR
+            try:
+                from paddleocr import PaddleOCR
+            except ImportError:
+                logger.info("paddleocr is not installed; skipping local OCR (using QR/Gemini fallback)")
+                self._unavailable = True
+                return None
 
             self._engine = PaddleOCR(
                 lang=self.lang,
@@ -29,6 +37,9 @@ class ScreenshotOCR:
     def extract_text(self, image_path: Path) -> str:
         """Runs OCR on a local image path and joins recognized text lines."""
         engine = self._get_engine()
+        if engine is None:
+            return ""
+
         results = engine.predict(str(image_path))
 
         lines: list[str] = []
