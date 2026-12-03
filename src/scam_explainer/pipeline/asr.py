@@ -54,7 +54,12 @@ class AudioTranscriber:
 
     def _transcribe_with_whisper(self, audio_path: Path) -> str:
         if self._whisper_model is None:
-            from faster_whisper import WhisperModel
+            try:
+                from faster_whisper import WhisperModel
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Voice transcription is temporarily unavailable. Please try again in a moment."
+                ) from exc
 
             logger.info("Loading faster-whisper model (%s, %s)...", self.model_size, self.compute_type)
             self._whisper_model = WhisperModel(
