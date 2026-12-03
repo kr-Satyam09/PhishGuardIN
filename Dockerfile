@@ -15,11 +15,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies first (cached across code-only pushes)
-COPY requirements.txt .
+# Install lightweight cloud Python dependencies
+COPY requirements-cloud.txt .
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
-
+    pip install --no-cache-dir -r requirements-cloud.txt
+    
 # Copy application source, trained TF-IDF model, and entrypoint
 COPY src ./src
 COPY models/baseline_clf.joblib ./models/baseline_clf.joblib
