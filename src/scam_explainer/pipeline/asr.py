@@ -35,22 +35,43 @@ class AudioTranscriber:
 
         mime_type = _MIME_TYPES.get(audio_path.suffix.lower(), "audio/ogg")
         audio_bytes = audio_path.read_bytes()
-
         client = genai.Client(api_key=settings.gemini_api_key)
-        resp = client.models.generate_content(
-            model=settings.gemini_model,
-            contents=[
-                types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
-                (
-                    "Transcribe this audio accurately word-for-word in its spoken language "
-                    "(English, Hindi, Hinglish, or regional Indian language). "
-                    "Output ONLY the plain transcript text with no extra commentary."
-                ),
-            ],
+
+        # Try configured model first, then fallback models if one hits 503 high demand
+        candidate_models = list(
+            dict.fromkeys([
+                settings.gemini_model,
+                "gemini-3.5-flash-lite",
+                "gemini-3.8-flash",
+                "gemini-3.1-flash-lite",
+            ])
         )
-        text = (resp.text or "").strip()
-        logger.info("Transcribed audio via Gemini (%s): %d chars", settings.gemini_model, len(text))
-        return text
+
+        last_exc: Exception | None = None
+        for model_name in candidate_models:
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=[
+                        types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+                        (
+                            "Transcribe this audio accurately word-for-word in its spoken language "
+                            "(English, Hindi, Hinglish, or regional Indian language). "
+                            "Output ONLY the plain transcript text with no extra commentary."
+                        ),
+                    ],
+                )
+                text = (resp.text or "").strip()
+                if text:
+                    logger.info("Transcribed audio via Gemini (%s): %d chars", model_name, len(text))
+                    return text
+            except Exception as exc:
+                last_exc = exc
+                logger.warning("Gemini model %s failed (%r); trying next fallback...", model_name, exc)
+
+        if last_exc:
+            raise last_exc
+        return ""
 
     def _transcribe_with_whisper(self, audio_path: Path) -> str:
         if self._whisper_model is None:
