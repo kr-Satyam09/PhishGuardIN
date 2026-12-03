@@ -20,12 +20,13 @@ COPY requirements-cloud.txt .
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements-cloud.txt
     
-# Copy application source, trained TF-IDF model, and entrypoint
+# Copy application source, runtime data/blocklists, trained TF-IDF model, and entrypoint
 COPY src ./src
+COPY data ./data
 COPY models/baseline_clf.joblib ./models/baseline_clf.joblib
 COPY run.py .
 
-# Persistent data directory for SQLite (override DATABASE_PATH=/app/data/scam_explainer.db in cloud)
+# Ensure data directory exists for SQLite (DATABASE_PATH=/app/data/scam_explainer.db)
 RUN mkdir -p /app/data
 
 CMD ["python", "run.py"]
