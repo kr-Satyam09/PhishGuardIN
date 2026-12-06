@@ -1,9 +1,12 @@
 import asyncio
 import json
 import logging
+import re
 from pathlib import Path
+from urllib.parse import unquote
 
 from scam_explainer.config import settings
+from scam_explainer.pipeline.gemini_client import generate_text
 from scam_explainer.schemas import (
     ClassifierResult,
     RiskLevel,
@@ -21,7 +24,28 @@ _CRITICAL_RISK_FLAGS = {
     "personal_callback_phone",
     "upi_qr_receive_scam",
     "newly_registered_domain",
+    "insecure_phishing_url",
+    "suspicious_url_structure",
+    "giveaway_phishing_lure",
 }
+
+_BANK_CARD_HINTS = (
+    "debited", "credited", "transaction", "card ending", "credit card", "debit card",
+    "atm", "bank", "account", "upi", "otp",
+)
+
+
+def _extract_upi_payee(text: str) -> tuple[str | None, str | None]:
+    """Extracts (payee_name, upi_id) from decoded UPI QR text if present."""
+    pn_match = re.search(r"[?&]pn=([^&\s]+)", text, re.IGNORECASE)
+    pa_match = re.search(r"[?&]pa=([^&\s]+)", text, re.IGNORECASE)
+    payee_name = unquote(pn_match.group(1)).replace("+", " ").strip() if pn_match else None
+    upi_id = unquote(pa_match.group(1)).strip() if pa_match else None
+    if not payee_name:
+        ocr_name = re.search(r"UPI ID:\s*([^\s]+)", text, re.IGNORECASE)
+        if ocr_name and not upi_id:
+            upi_id = ocr_name.group(1).strip()
+    return payee_name, upi_id
 
 
 class PlainLanguageExplainer:
@@ -42,9 +66,27 @@ class PlainLanguageExplainer:
         risk_level: RiskLevel,
         category: ScamCategory,
         rule_result: RuleCheckResult,
+        sanitized_text: str = "",
     ) -> str:
         t = self.templates.get(lang, self.templates["en"])
         topics_map = self.topics.get(lang, self.topics["en"])
+        lower_text = sanitized_text.lower()
+
+        # Dedicated fallback for benign UPI payment QR codes (never prints bank-card advice)
+        is_upi_qr = (
+            "upi_qr_payment" in rule_result.flags
+            or "standard_upi_qr" in rule_result.trust_signals
+            or "upi://pay" in lower_text
+        )
+        if risk_level == RiskLevel.LOW and is_upi_qr:
+            payee_name, upi_id = _extract_upi_payee(sanitized_text)
+            recipient = payee_name or upi_id or "this recipient"
+            if lang == "en":
+                return (
+                    f"This is a standard UPI payment QR code for {recipient}. "
+                    f"Scanning it sends money from your account, and no scam lures were detected. "
+                    f"Proceed with the payment only if you know and trust {recipient}."
+                )
 
         brand_clause = (
             t["brand_clause"].format(brand=rule_result.detected_brand)
@@ -63,7 +105,7 @@ class PlainLanguageExplainer:
         else:
             verdict = t["verdict_safe"].format(brand_clause=brand_clause)
 
-        # 2. Evidence-grounded Reason sentence (strictly matches what is ACTUALLY in the message)
+        # 2. Evidence-grounded Reason sentence
         bad_domain = (
             rule_result.suspicious_domains[0]
             if rule_result.suspicious_domains
@@ -81,6 +123,10 @@ class PlainLanguageExplainer:
                 reasons.append(t["reason_branch_visit"])
             elif "official_domain_only" in rule_result.trust_signals:
                 reasons.append(t["reason_official_domain"].format(domain=good_domain))
+            elif ("shortened_url" in rule_result.flags or rule_result.has_url) and lang == "en":
+                reasons.append(
+                    "No strong scam pressure tactics were found, though it contains an external or shortened link."
+                )
             else:
                 reasons.append(t["reason_safe_default"])
         else:
@@ -90,6 +136,11 @@ class PlainLanguageExplainer:
                 reasons.append(t["reason_spoof"].format(domain=bad_domain))
             elif "suspicious_tld" in rule_result.flags:
                 reasons.append(t["reason_suspicious_tld"].format(domain=bad_domain))
+            elif (
+                "suspicious_url_structure" in rule_result.flags
+                or "insecure_phishing_url" in rule_result.flags
+            ):
+                reasons.append(t["reason_spoof"].format(domain=bad_domain))
             elif "newly_registered_domain" in rule_result.flags or "young_domain" in rule_result.flags:
                 reasons.append(t.get("reason_new_domain", t["reason_spoof"]).format(domain=bad_domain))
             elif "shortened_url" in rule_result.flags:
@@ -113,12 +164,17 @@ class PlainLanguageExplainer:
 
         reason_sentence = reasons[0]
 
-        # 3. Context-Aware Action sentence (never mentions links/phones if absent!)
+        # 3. Context-Aware Action sentence (never mentions bank card unless relevant)
+        is_banking_context = any(tok in lower_text for tok in _BANK_CARD_HINTS)
         if risk_level == RiskLevel.LOW:
             if "safe_branch_visit" in rule_result.trust_signals:
                 action = t["action_branch"]
             elif category == ScamCategory.PROMOTIONAL:
                 action = t["action_promo"]
+            elif rule_result.has_url and lang == "en":
+                action = "If you want to explore this offer or link, open the brand's official app or website directly."
+            elif lang == "en" and not is_banking_context:
+                action = "Even when a message looks routine, avoid sharing OTPs, passwords, or personal details with unverified senders."
             else:
                 action = t["action_safe"]
         elif category == ScamCategory.DIGITAL_ARREST:
@@ -143,41 +199,46 @@ class PlainLanguageExplainer:
         rule_result: RuleCheckResult,
         fallback_script: str,
     ) -> str:
-        """Optionally uses Gemini 2.5 Flash if GEMINI_API_KEY is set in .env."""
+        """Uses shared Gemini client with multi-model fallback if GEMINI_API_KEY is set."""
         if not settings.gemini_api_key:
             return fallback_script
 
         lang_label = self.languages.get(lang, self.languages["en"])["label"]
+        payee_name, upi_id = _extract_upi_payee(sanitized_text)
+        upi_hint = (
+            f"Decoded UPI Payee: {payee_name or 'N/A'} | UPI ID: {upi_id or 'N/A'}\n"
+            if (payee_name or upi_id or "upi_qr_payment" in rule_result.flags)
+            else ""
+        )
+
         prompt = (
-            f"You are a calm safety assistant explaining an SMS/WhatsApp message to an Indian user.\n"
+            f"You are a calm safety assistant explaining an SMS, WhatsApp message, screenshot, or UPI QR scan to an Indian user.\n"
             f"Target language: {lang_label} (MUST use pure native script ONLY—for Hindi use pure Devanagari, "
             f"NEVER Romanized Hinglish).\n"
             f"Verified Risk Level: {risk_level.value}\n"
             f"Verified Category: {category.value}\n"
+            f"Detected Brand: {rule_result.detected_brand or 'None'}\n"
             f"Detected Flags: {rule_result.flags}\n"
             f"Trust Signals: {rule_result.trust_signals}\n"
+            f"Suspicious Domains: {rule_result.suspicious_domains}\n"
             f"Has URL: {rule_result.has_url} | Has Personal Phone: {rule_result.has_phone}\n"
-            f"Redacted Message: {sanitized_text}\n\n"
-            f"Write EXACTLY 3 short, calm, plain-language sentences (under 45 words total): "
-            f"(1) Clear verdict referencing what this specific message claims, "
-            f"(2) Why it is risky or safe based ONLY on the flags/trust signals above, "
-            f"(3) Exact safe next step (never mention clicking a link if Has URL is False, "
-            f"never mention calling a number if Has Personal Phone is False). "
+            f"{upi_hint}"
+            f"Redacted Content: {sanitized_text}\n\n"
+            f"Write EXACTLY 3 short, calm, plain-language sentences (under 50 words total): "
+            f"(1) Clear verdict referencing what this specific message or QR code claims (if a UPI QR payee name is present, name them), "
+            f"(2) Why it is risky or safe based ONLY on the flags, links, or trust signals above, "
+            f"(3) Exact safe next step tailored to this content (never mention clicking a link if Has URL is False, "
+            f"never mention calling a number if Has Personal Phone is False, and never mention a bank card unless the message is about a card/bank transaction). "
             f"Output ONLY the 3 sentences with no markdown or emojis."
         )
 
-        def _call_sdk() -> str:
-            from google import genai
-
-            client = genai.Client(api_key=settings.gemini_api_key)
-            resp = client.models.generate_content(
-                model=settings.gemini_model,
-                contents=prompt,
-            )
-            return (resp.text or "").strip()
-
         try:
-            generated = await asyncio.wait_for(asyncio.to_thread(_call_sdk), timeout=10.0)
+            generated = await asyncio.wait_for(
+                asyncio.to_thread(
+                    generate_text, prompt, task_name="explainer", min_chars=20
+                ),
+                timeout=15.0,
+            )
             return generated if len(generated) >= 20 else fallback_script
         except Exception as exc:
             logger.warning("Gemini rewrite skipped (using offline dynamic script): %r", exc)
@@ -192,7 +253,6 @@ class PlainLanguageExplainer:
     ) -> tuple[RiskLevel, float, ScamCategory, str, str, str]:
         lang = lang if lang in self.languages else "en"
 
-        # Dampen ML score when strong verified trust signals exist (fixes spam-dataset false positives)
         has_critical_flag = any(f in _CRITICAL_RISK_FLAGS for f in rule_result.flags)
 
         if ml_result.model_name == "untrained_fallback":
@@ -213,18 +273,23 @@ class PlainLanguageExplainer:
             or "brand_spoofing" in rule_result.flags
             or "upi_qr_receive_scam" in rule_result.flags
             or "newly_registered_domain" in rule_result.flags
+            or (
+                "suspicious_url_structure" in rule_result.flags
+                and (
+                    "insecure_phishing_url" in rule_result.flags
+                    or "giveaway_phishing_lure" in rule_result.flags
+                )
+            )
         ):
             risk_level = RiskLevel.HIGH
             final_score = max(final_score, 0.75)
-            
         elif final_score >= 0.45:
             risk_level = RiskLevel.MEDIUM
         else:
             risk_level = RiskLevel.LOW
 
-        # Pick accurate category (preventing generic/promo messages from defaulting to upi_lottery)
         if risk_level == RiskLevel.LOW:
-            if rule_result.is_promo_like and "official_domain_only" in rule_result.trust_signals:
+            if rule_result.is_promo_like and "standard_upi_qr" not in rule_result.trust_signals:
                 category = ScamCategory.PROMOTIONAL
             else:
                 category = ScamCategory.SAFE
@@ -245,11 +310,15 @@ class PlainLanguageExplainer:
         badge_map = self.badges.get(lang, self.badges["en"])
         badge = badge_map[badge_key]
 
-        local_fallback = self._compose_dynamic_script(lang, risk_level, category, rule_result)
+        local_fallback = self._compose_dynamic_script(
+            lang, risk_level, category, rule_result, sanitized_text=sanitized_text
+        )
         explanation_en = (
             local_fallback
             if lang == "en"
-            else self._compose_dynamic_script("en", risk_level, category, rule_result)
+            else self._compose_dynamic_script(
+                "en", risk_level, category, rule_result, sanitized_text=sanitized_text
+            )
         )
         explanation_local = await self._optional_gemini_rewrite(
             lang=lang,

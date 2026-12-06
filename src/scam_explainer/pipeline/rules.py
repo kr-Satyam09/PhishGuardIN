@@ -11,9 +11,41 @@ from scam_explainer.pipeline.domain_age import DomainAgeChecker
 
 _URL_REGEX = re.compile(r"(?:https?://|www\.)[^\s<>\"'\)\]]+", re.IGNORECASE)
 _BARE_DOMAIN_REGEX = re.compile(
-    r"\b(?:[a-z0-9-]+\.)+(?:com|in|co\.in|gov\.in|org\.in|nic\.in|sbi|xyz|top|click|online|site)\b",
+    r"(?<![/@\w])(?:[a-z0-9-]+\.)+"
+    r"(?:com|in|co\.in|gov\.in|org\.in|nic\.in|sbi|xyz|top|click|online|site|"
+    r"ly|io|co|me|gy|gg|ltd|net|org|info|biz|app|shop|store|live|pro|vip|icu|link|invalid)"
+    r"(?:/[^\s<>\"'\)\]]*)?",
     re.IGNORECASE,
 )
+_TRAILING_URL_PUNCT = ".,;:!?)']}\"'"
+
+_PHISHING_PATH_TOKENS = (
+    "/register", "/login", "/signin", "/verify", "/claim", "/update", "/kyc", "/reward", "/redeem",
+)
+_URL_LURE_TOKENS = (
+    "free", "claim", "reward", "secure", "verify", "prize", "trip", "bonus",
+    "kyc", "refund", "gift", "cashback", "winner", "lottery", "update",
+)
+_GIVEAWAY_PHRASES = (
+    "free trip", "free dubai", "first free", "claim your free", "register now on this link",
+    "claim your prize", "claim your reward", "won a free", "free iphone", "free gift card",
+)
+
+
+def _normalize_url_text(text: str) -> str:
+    """Rejoins URLs broken by stray spaces before hyphens, slashes, or query params."""
+    normalized = text
+    for _ in range(3):
+        updated = re.sub(
+            r"((?:https?://|www\.)\S+)\s+([-/?&]\S+)",
+            r"\1\2",
+            normalized,
+            flags=re.IGNORECASE,
+        )
+        if updated == normalized:
+            break
+        normalized = updated
+    return normalized
 
 
 class DeterministicRuleEngine:
@@ -45,9 +77,39 @@ class DeterministicRuleEngine:
         except Exception:
             return url
 
-    async def evaluate(self,sanitized_text: str,expand_links: bool = True,
-                       check_domain_age: bool = True,) -> RuleCheckResult:
-        lower_text = sanitized_text.lower()
+    def _detect_primary_brand(self, lower_text: str) -> str | None:
+        """Picks the earliest whole-word brand mention (prevents JioHotstar beating Kotak)."""
+        best_pos: int | None = None
+        best_len = 0
+        best_name: str | None = None
+
+        for key, display_name in self.brand_display_names.items():
+            pattern = re.compile(rf"(?<!\w){re.escape(key.lower())}(?!\w)")
+            match = pattern.search(lower_text)
+            if match is None:
+                continue
+            pos = match.start()
+            if best_pos is None or pos < best_pos or (pos == best_pos and len(key) > best_len):
+                best_pos = pos
+                best_len = len(key)
+                best_name = display_name
+
+        if best_name is not None:
+            return best_name
+
+        for key, display_name in self.brand_display_names.items():
+            if key.lower() in lower_text:
+                return display_name
+        return None
+
+    async def evaluate(
+        self,
+        sanitized_text: str,
+        expand_links: bool = True,
+        check_domain_age: bool = True,
+    ) -> RuleCheckResult:
+        normalized_text = _normalize_url_text(sanitized_text)
+        lower_text = normalized_text.lower()
         flags: list[str] = []
         trust_signals: list[str] = []
         expanded_urls: list[str] = []
@@ -56,61 +118,105 @@ class DeterministicRuleEngine:
         score = 0.0
         trust_discount = 0.0
 
-        # 1. Extract URLs (including bare domains like jio.com/offers or sbi-kyc.xyz)
-        raw_urls = _URL_REGEX.findall(sanitized_text)
-        if not raw_urls:
-            raw_urls = _BARE_DOMAIN_REGEX.findall(sanitized_text)
+        # 1. Extract and clean URLs (including bare shorteners like bit.ly/xxx or ct3.io/xxx)
+        extracted_urls: list[str] = []
+        for match in _URL_REGEX.findall(normalized_text):
+            cleaned = match.rstrip(_TRAILING_URL_PUNCT)
+            if cleaned:
+                extracted_urls.append(cleaned)
 
+        for match in _BARE_DOMAIN_REGEX.findall(normalized_text):
+            cleaned = match.rstrip(_TRAILING_URL_PUNCT)
+            if cleaned and not any(cleaned.lower() in u.lower() for u in extracted_urls):
+                extracted_urls.append(cleaned)
+
+        raw_urls = list(dict.fromkeys(extracted_urls))
         has_url = len(raw_urls) > 0
         has_phone = "[REDACTED_PHONE]" in sanitized_text
         has_bad_url = False
 
         for raw_url in raw_urls:
             ext_raw = tldextract.extract(raw_url)
-            raw_domain = f"{ext_raw.domain}.{ext_raw.suffix}".lower()
+            raw_domain = (
+                f"{ext_raw.domain}.{ext_raw.suffix}".lower()
+                if ext_raw.suffix
+                else ext_raw.domain.lower()
+            )
 
             target_url = raw_url
             url_is_bad = False
+            is_shortener = raw_domain in self.shortener_domains
 
-            if raw_domain in self.shortener_domains:
-                flags.append("shortened_url")
-                score += 0.28
-                url_is_bad = True
-                if expand_links:
-                    target_url = await self._expand_url(raw_url)
+            if is_shortener and expand_links:
+                target_url = await self._expand_url(raw_url)
 
             expanded_urls.append(target_url)
 
             ext = tldextract.extract(target_url)
-            registered_domain = f"{ext.domain}.{ext.suffix}".lower()
+            registered_domain = (
+                f"{ext.domain}.{ext.suffix}".lower()
+                if ext.suffix
+                else ext.domain.lower()
+            )
             full_host = f"{ext.subdomain}.{registered_domain}".lstrip(".").lower()
-
-            if ".apk" in target_url.lower():
-                flags.append("apk_download")
-                score += 0.60
-                url_is_bad = True
-                suspicious_domains.append(registered_domain)
-
-            if ext.suffix.lower() in self.suspicious_tlds:
-                flags.append("suspicious_tld")
-                score += 0.45
-                url_is_bad = True
-                suspicious_domains.append(registered_domain)
-
-            for brand, official_list in self.official_brand_domains.items():
-                if brand in full_host and registered_domain not in official_list:
-                    flags.append("brand_spoofing")
-                    score += 0.55
-                    url_is_bad = True
-                    suspicious_domains.append(registered_domain)
-                    break
+            target_lower = target_url.lower()
 
             is_official = (
                 registered_domain in self.official_allowlist
                 or ext.suffix.lower() in self.official_gov_suffixes
             )
 
-            if check_domain_age and not is_official and registered_domain:
+            if is_shortener:
+                flags.append("shortened_url")
+                if not is_official:
+                    score += 0.28
+                    url_is_bad = True
+                    suspicious_domains.append(registered_domain or raw_domain)
+                else:
+                    score += 0.08
+
+            if ".apk" in target_lower:
+                flags.append("apk_download")
+                score += 0.60
+                url_is_bad = True
+                suspicious_domains.append(registered_domain or raw_domain)
+
+            if ext.suffix.lower() in self.suspicious_tlds:
+                flags.append("suspicious_tld")
+                score += 0.45
+                url_is_bad = True
+                suspicious_domains.append(registered_domain or raw_domain)
+
+            for brand, official_list in self.official_brand_domains.items():
+                if brand in full_host and registered_domain not in official_list:
+                    flags.append("brand_spoofing")
+                    score += 0.55
+                    url_is_bad = True
+                    suspicious_domains.append(registered_domain or raw_domain)
+                    break
+
+            # Structural URL phishing heuristics (plain http:// registration, hyphen-stuffed lure domains)
+            if not is_official:
+                lure_hits_in_host = sum(1 for tok in _URL_LURE_TOKENS if tok in full_host)
+                has_phish_path = any(tok in target_lower for tok in _PHISHING_PATH_TOKENS)
+
+                if raw_url.lower().startswith("http://") and (has_phish_path or lure_hits_in_host >= 1):
+                    flags.append("insecure_phishing_url")
+                    score += 0.35
+                    url_is_bad = True
+                    suspicious_domains.append(full_host or raw_domain)
+
+                if (
+                    (full_host.count("-") >= 2 and lure_hits_in_host >= 2)
+                    or ext.suffix.lower() == "invalid"
+                    or (lure_hits_in_host >= 2 and has_phish_path)
+                ):
+                    flags.append("suspicious_url_structure")
+                    score += 0.45
+                    url_is_bad = True
+                    suspicious_domains.append(full_host or raw_domain)
+
+            if check_domain_age and not is_official and registered_domain and ext.suffix and ext.suffix.lower() != "invalid":
                 age_days = await self.domain_age.get_age_days(registered_domain)
                 if age_days is not None:
                     if age_days < 30:
@@ -123,7 +229,7 @@ class DeterministicRuleEngine:
                         score += 0.25
                         url_is_bad = True
                         suspicious_domains.append(registered_domain)
-                        
+
             if url_is_bad:
                 has_bad_url = True
             elif is_official:
@@ -139,14 +245,16 @@ class DeterministicRuleEngine:
             flags.append("urgency_pressure")
             score += 0.20
 
-        # 4. Detect Mentioned Brand (for dynamic explanations)
-        detected_brand: str | None = None
-        for key, display_name in self.brand_display_names.items():
-            if key in lower_text:
-                detected_brand = display_name
-                break
+        # 3b. Giveaway / Free-Trip Phishing Lure + Non-Official Link
+        if has_url and not official_domains and any(p in lower_text for p in _GIVEAWAY_PHRASES):
+            flags.append("giveaway_phishing_lure")
+            score += 0.35
+            has_bad_url = True
 
-        # 5. Legitimate Trust Signals (reduce false positives safely)
+        # 4. Detect Mentioned Brand (earliest whole-word match)
+        detected_brand = self._detect_primary_brand(lower_text)
+
+        # 5. Legitimate Trust Signals
         is_safe_branch = (
             any(phrase in lower_text for phrase in self.safe_branch_phrases)
             and not has_url
@@ -168,7 +276,7 @@ class DeterministicRuleEngine:
             trust_signals.append("legit_security_disclaimer")
             trust_discount += 0.40
 
-        # 5b. UPI QR Payment Detection (scanning a UPI QR ALWAYS sends money, never receives it)
+        # 5b. UPI QR Payment Detection
         if "[QR_UPI_PAYMENT]" in sanitized_text:
             flags.append("upi_qr_payment")
             receive_lure_words = (
@@ -186,7 +294,7 @@ class DeterministicRuleEngine:
                 trust_signals.append("standard_upi_qr")
                 trust_discount += 0.45
 
-        # 6. Category Detection (strictly separates real promos from subscription/UPI scams)
+        # 6. Category Detection
         best_category: ScamCategory | None = None
         best_hits = 0
         for cat_name, keywords in self.category_keywords.items():
@@ -216,7 +324,9 @@ class DeterministicRuleEngine:
                 else:
                     score += min(0.50, 0.25 * best_hits)
 
-        # Free data / subscription + risky link or callback = subscription_offer_scam (NOT upi_lottery)
+        if "giveaway_phishing_lure" in flags and best_category in {None, ScamCategory.SAFE, ScamCategory.PROMOTIONAL}:
+            best_category = ScamCategory.UPI_LOTTERY
+
         if is_promo_like and (has_bad_url or "personal_callback_phone" in flags):
             if best_category in {None, ScamCategory.GENERIC_SCAM, ScamCategory.UPI_LOTTERY}:
                 best_category = ScamCategory.SUBSCRIPTION_OFFER_SCAM

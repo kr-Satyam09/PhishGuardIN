@@ -13,8 +13,11 @@ from telegram.ext import (
 )
 
 from scam_explainer.config import settings
-from scam_explainer.pipeline.analytics import (build_family_share_warning,compute_bot_stats,
-    format_stats_message,)
+from scam_explainer.pipeline.analytics import (
+    build_family_share_warning,
+    compute_bot_stats,
+    format_stats_message,
+)
 from scam_explainer.pipeline.guardrails import (
     SlidingWindowRateLimiter,
     format_rate_limit_message,
@@ -24,9 +27,9 @@ from scam_explainer.pipeline.guardrails import (
     validate_text_input,
 )
 from scam_explainer.pipeline.orchestrator import ScamPipeline
+from scam_explainer.pipeline.phone_check import check_phone_number
 from scam_explainer.pipeline.tts import synthesize_voice_note
 from scam_explainer.schemas import AnalysisResult, RiskLevel
-from scam_explainer.pipeline.phone_check import check_phone_number
 
 logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
@@ -44,6 +47,7 @@ rate_limiter = SlidingWindowRateLimiter(
     max_requests=settings.rate_limit_max_requests,
     window_seconds=settings.rate_limit_window_seconds,
 )
+
 
 async def _enforce_rate_limit(update: Update) -> bool:
     """Returns True if allowed, or replies with a cooldown notice and returns False."""
@@ -63,6 +67,7 @@ async def _enforce_rate_limit(update: Update) -> bool:
         )
         return False
     return True
+
 
 CHAKSHU_URL = "https://sancharsaathi.gov.in/sfc/"
 CYBERCRIME_URL = "https://cybercrime.gov.in/"
@@ -89,14 +94,27 @@ LANG_KEYBOARD = InlineKeyboardMarkup(
 )
 
 LANG_CONFIRMATIONS: dict[str, str] = {
-    "en": "✅ Language set to Indian English. Forward any SMS or screenshot to check it.",
-    "hi": "✅ भाषा हिंदी चुनी गई है। जांचने के लिए कोई भी संदेश या स्क्रीनशॉट भेजें।",
-    "mr": "✅ भाषा मराठी निवडली आहे. तपासण्यासाठी कोणताही संदेश किंवा स्क्रीनशॉट पाठवा.",
-    "bn": "✅ বাংলা ভাষা নির্বাচন করা হয়েছে। যাচাই করতে যেকোনো বার্তা বা স্ক্রিনশট পাঠান।",
-    "ta": "✅ தமிழ் மொழி தேர்ந்தெடுக்கப்பட்டது. சரிபார்க்க எந்த செய்தி அல்லது ஸ்கிரீன்ஷாட்டையும் அனுப்பவும்.",
-    "te": "✅ తెలుగు భాష ఎంపిక చేయబడింది. తనిఖీ చేయడానికి ఏదైనా సందేశం లేదా స్క్రీన్‌షాట్ పంపండి.",
-    "gu": "✅ ગુજરાતી ભાષા પસંદ કરવામાં આવી છે. તપાસવા માટે કોઈપણ સંદેશ અથવા સ્ક્રીનશોટ મોકલો.",
-    "kn": "✅ ಕನ್ನಡ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ. ಪರಿಶೀಲಿಸಲು ಯಾವುದೇ ಸಂದೇಶ ಅಥವಾ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಕಳುಹಿಸಿ.",
+    "en": (
+        "✅ Language set to Indian English.\n\n"
+        "How to check anything:\n"
+        "• Forward or paste any SMS, WhatsApp text, or link\n"
+        "• Send a screenshot or UPI QR code photo\n"
+        "• Forward a suspicious voice note or call clip\n"
+        "• Use /checknumber +91... to check unknown callers"
+    ),
+    "hi": (
+        "✅ भाषा हिंदी चुनी गई है।\n\n"
+        "जांचने के लिए भेजें:\n"
+        "• कोई भी संदिग्ध SMS, WhatsApp संदेश या लिंक\n"
+        "• कोई भी स्क्रीनशॉट या UPI QR कोड फोटो\n"
+        "• कोई भी संदिग्ध वॉइस नोट या कॉल रिकॉर्डिंग"
+    ),
+    "mr": "✅ भाषा मराठी निवडली आहे. तपासण्यासाठी कोणताही संदेश, लिंक, QR फोटो किंवा व्हॉइस नोट पाठवा.",
+    "bn": "✅ বাংলা ভাষা নির্বাচন করা হয়েছে। যাচাই করতে যেকোনো বার্তা, লিঙ্ক, QR ছবি বা ভয়েস নোট পাঠান।",
+    "ta": "✅ தமிழ் மொழி தேர்ந்தெடுக்கப்பட்டது. சரிபார்க்க செய்தி, இணைப்பு, QR படம் அல்லது குரல் பதிவை அனுப்பவும்.",
+    "te": "✅ తెలుగు భాష ఎంపిక చేయబడింది. తనిఖీ చేయడానికి సందేశం, లింక్, QR ఫోటో లేదా వాయిస్ నోట్ పంపండి.",
+    "gu": "✅ ગુજરાતી ભાષા પસંદ કરવામાં આવી છે. તપાસવા માટે સંદેશ, લિંક, QR ફોટો અથવા વૉઇસ નોટ મોકલો.",
+    "kn": "✅ ಕನ್ನಡ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ. ಪರಿಶೀಲಿಸಲು ಸಂದೇಶ, ಲಿಂಕ್, QR ಫೋಟೋ ಅಥವಾ ವಾಯ್ಸ್ ನೋಟ್ ಕಳುಹಿಸಿ.",
 }
 
 
@@ -116,7 +134,7 @@ def _action_keyboard(result: AnalysisResult) -> InlineKeyboardMarkup | None:
                 InlineKeyboardButton("👎 Wrong / Not helpful", callback_data=f"fb:{result.log_id}:0"),
             ]
         )
-    
+
     if result.risk_level == RiskLevel.HIGH:
         rows.append(_reporting_row())
         share_text = build_family_share_warning(
@@ -158,7 +176,7 @@ async def _send_result(update: Update, result: AnalysisResult) -> None:
     helpline_footer = ""
     if result.risk_level == RiskLevel.HIGH:
         helpline_footer = (
-            "\n\n📞 Lost money or shared an OTP? Call National Cyber Helpline 1930 immediately "
+            "\n\n📞 Lost money or shared an OTP? Call National Cyber Helpline 1930 immediately"
         )
 
     reply_text = (
@@ -183,9 +201,13 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     assert update.message is not None and update.effective_user is not None
     current_lang = pipeline.get_user_language(update.effective_user.id)
     await update.message.reply_text(
-        "Welcome! 🛡️\n"
-        "Forward any suspicious SMS, WhatsApp message, or screenshot here.\n"
-        "I will check it and reply with a clear explanation and voice note.\n\n"
+        "🛡️ Welcome to PhishGuardIN!\n"
+        "Check suspicious messages before paying, clicking links, or sharing OTPs.\n\n"
+        "How to use:\n"
+        "1️⃣ Paste or forward any suspicious SMS, WhatsApp text, or link.\n"
+        "2️⃣ Send a screenshot or UPI QR code photo.\n"
+        "3️⃣ Forward a suspicious voice note or call recording.\n"
+        "4️⃣ Check an unknown caller with /checknumber +855...\n\n"
         f"Current language: `{current_lang}` — choose your preferred language below (or use /language anytime):",
         parse_mode="Markdown",
         reply_markup=LANG_KEYBOARD,
@@ -220,7 +242,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if text_err:
         await update.message.reply_text(text_err)
         return
-    
+
     lang = pipeline.get_user_language(update.effective_user.id)
     status_msg = await update.message.reply_text("Checking message... please wait 2-3 seconds.")
     try:
@@ -258,6 +280,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     except Exception as exc:
         logger.exception("Error processing photo message")
         await status_msg.edit_text(f"Sorry, could not scan this screenshot: {exc}")
+
 
 async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     assert update.message is not None and update.effective_user is not None
@@ -333,6 +356,7 @@ async def checknumber_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         reply_markup=InlineKeyboardMarkup([_reporting_row()]),
     )
 
+
 async def share_warning_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if query is None or not query.data:
@@ -365,7 +389,7 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         )
         return
 
-    db_path = Path(getattr(settings, "database_path", "scam_explainer.db"))
+    db_path = settings.resolved_database_path
     if not db_path.exists():
         db_path = Path("scam_explainer.db")
 
@@ -385,7 +409,6 @@ async def handle_feedback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         helpful = val_str == "1"
         pipeline.record_feedback(log_id, helpful=helpful)
 
-        # Keep reporting buttons visible if the original message had them
         existing_rows = query.message.reply_markup.inline_keyboard if (query.message and query.message.reply_markup) else ()
         url_rows = [list(row) for row in existing_rows if any(btn.url for btn in row)]
         await query.edit_message_reply_markup(
@@ -414,7 +437,7 @@ async def handle_correction(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         _, log_id_str, actual_label = query.data.split(":")
         pipeline.record_correction(int(log_id_str), actual_label=actual_label)
         await query.edit_message_text(
-           f"✅ Logged as actually {actual_label.upper()} (anonymized). Thank you for helping improve accuracy!",
+            f"✅ Logged as actually {actual_label.upper()} (anonymized). Thank you for helping improve accuracy!",
         )
     except Exception:
         logger.exception("Failed to store user correction")

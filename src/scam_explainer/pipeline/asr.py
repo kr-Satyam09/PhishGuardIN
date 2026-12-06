@@ -1,7 +1,6 @@
 """Speech-to-Text (ASR) for Telegram voice notes and call recordings.
 
-Uses Gemini native audio transcription when GEMINI_API_KEY is configured (accurate on
-Hinglish & regional Indian languages, zero extra RAM, no Windows Paddle/DLL conflicts),
+Uses Gemini native audio transcription when GEMINI_API_KEY is configured,
 with an automatic local faster-whisper fallback (vad_filter=False).
 """
 
@@ -9,6 +8,7 @@ import logging
 from pathlib import Path
 
 from scam_explainer.config import settings
+from scam_explainer.pipeline.gemini_client import generate_text
 
 logger = logging.getLogger(__name__)
 
@@ -30,48 +30,22 @@ class AudioTranscriber:
         self._whisper_model = None
 
     def _transcribe_with_gemini(self, audio_path: Path) -> str:
-        from google import genai
         from google.genai import types
 
         mime_type = _MIME_TYPES.get(audio_path.suffix.lower(), "audio/ogg")
         audio_bytes = audio_path.read_bytes()
-        client = genai.Client(api_key=settings.gemini_api_key)
 
-        # Try configured model first, then fallback models if one hits 503 high demand
-        candidate_models = list(
-            dict.fromkeys([
-                settings.gemini_model,
-                "gemini-3.5-flash-lite",
-                "gemini-3.8-flash",
-                "gemini-3.1-flash-lite",
-            ])
+        return generate_text(
+            [
+                types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+                (
+                    "Transcribe this audio accurately word-for-word in its spoken language "
+                    "(English, Hindi, Hinglish, or regional Indian language). "
+                    "Output ONLY the plain transcript text with no extra commentary."
+                ),
+            ],
+            task_name="asr",
         )
-
-        last_exc: Exception | None = None
-        for model_name in candidate_models:
-            try:
-                resp = client.models.generate_content(
-                    model=model_name,
-                    contents=[
-                        types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
-                        (
-                            "Transcribe this audio accurately word-for-word in its spoken language "
-                            "(English, Hindi, Hinglish, or regional Indian language). "
-                            "Output ONLY the plain transcript text with no extra commentary."
-                        ),
-                    ],
-                )
-                text = (resp.text or "").strip()
-                if text:
-                    logger.info("Transcribed audio via Gemini (%s): %d chars", model_name, len(text))
-                    return text
-            except Exception as exc:
-                last_exc = exc
-                logger.warning("Gemini model %s failed (%r); trying next fallback...", model_name, exc)
-
-        if last_exc:
-            raise last_exc
-        return ""
 
     def _transcribe_with_whisper(self, audio_path: Path) -> str:
         if self._whisper_model is None:
@@ -87,7 +61,6 @@ class AudioTranscriber:
                 self.model_size, device="cpu", compute_type=self.compute_type
             )
 
-        # vad_filter=False avoids onnxruntime DLL conflicts with PaddlePaddle on Windows
         segments, info = self._whisper_model.transcribe(
             str(audio_path),
             beam_size=1,
