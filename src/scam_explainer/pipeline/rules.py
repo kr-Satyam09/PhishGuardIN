@@ -4,10 +4,13 @@ from pathlib import Path
 
 import httpx
 import tldextract
+import ipaddress
+import socket
+from urllib.parse import urlparse
 
 from scam_explainer.config import settings
-from scam_explainer.schemas import RuleCheckResult, ScamCategory
 from scam_explainer.pipeline.domain_age import DomainAgeChecker
+from scam_explainer.schemas import RuleCheckResult, ScamCategory
 
 _URL_REGEX = re.compile(r"(?:https?://|www\.)[^\s<>\"'\)\]]+", re.IGNORECASE)
 _BARE_DOMAIN_REGEX = re.compile(
@@ -24,7 +27,7 @@ _PHISHING_PATH_TOKENS = (
 )
 _URL_LURE_TOKENS = (
     "free", "claim", "reward", "secure", "verify", "prize", "trip", "bonus",
-    "kyc", "refund", "gift", "cashback", "winner", "lottery", "update",
+    "kyc", "refund", "gift", "cashback", "winner", "lottery", "update", "loan",
 )
 _GIVEAWAY_PHRASES = (
     "free trip", "free dubai", "first free", "claim your free", "register now on this link",
@@ -47,6 +50,20 @@ def _normalize_url_text(text: str) -> str:
         normalized = updated
     return normalized
 
+def _is_public_url(url: str) -> bool:
+    try:
+        host = urlparse(url).hostname
+        if not host or host.lower() in {"localhost", "0.0.0.0"}:
+            return False
+        for info in socket.getaddrinfo(host, None):
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+                return False
+        return True
+    except Exception:
+        return False
+
+
 
 class DeterministicRuleEngine:
     def __init__(self, blocklist_path: Path | None = None) -> None:
@@ -63,6 +80,10 @@ class DeterministicRuleEngine:
         self.safe_branch_phrases: list[str] = data["safe_branch_phrases"]
         self.legit_disclaimers: list[str] = data["legit_security_disclaimers"]
         self.promotional_keywords: list[str] = data["promotional_keywords"]
+        self.loan_lure_keywords: list[str] = data.get("loan_lure_keywords", [])
+        self.overseas_job_destinations: list[str] = data.get("overseas_job_destinations", [])
+        self.overseas_job_roles: list[str] = data.get("overseas_job_roles", [])
+        self.trafficking_red_flags: list[str] = data.get("trafficking_red_flags", [])
         self.category_keywords: dict[str, list[str]] = data["category_keywords"]
         self.urgency_triggers: list[str] = data["urgency_triggers"]
         self.callback_triggers: list[str] = data["callback_triggers"]
@@ -70,9 +91,16 @@ class DeterministicRuleEngine:
 
     async def _expand_url(self, raw_url: str) -> str:
         url = raw_url if raw_url.lower().startswith("http") else f"https://{raw_url}"
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; PhishGuardIN/1.0)"}
+        if not _is_public_url(url): return url
         try:
-            async with httpx.AsyncClient(follow_redirects=True, timeout=4.0) as client:
+            async with httpx.AsyncClient(
+                follow_redirects=True, timeout=4.0, headers=headers
+            ) as client:
                 resp = await client.head(url)
+                if resp.status_code in {403, 405, 400}:
+                    async with client.stream("GET", url) as get_resp:
+                        return str(get_resp.url)
                 return str(resp.url)
         except Exception:
             return url
@@ -118,7 +146,7 @@ class DeterministicRuleEngine:
         score = 0.0
         trust_discount = 0.0
 
-        # 1. Extract and clean URLs (including bare shorteners like bit.ly/xxx or ct3.io/xxx)
+        # 1. Extract and clean URLs (including bare shorteners like bit.ly/xxx, ct3.io/xxx, hu3.in/xxx)
         extracted_urls: list[str] = []
         for match in _URL_REGEX.findall(normalized_text):
             cleaned = match.rstrip(_TRAILING_URL_PUNCT)
@@ -173,7 +201,7 @@ class DeterministicRuleEngine:
                     url_is_bad = True
                     suspicious_domains.append(registered_domain or raw_domain)
                 else:
-                    score += 0.08
+                    score += 0.05
 
             if ".apk" in target_lower:
                 flags.append("apk_download")
@@ -195,16 +223,20 @@ class DeterministicRuleEngine:
                     suspicious_domains.append(registered_domain or raw_domain)
                     break
 
-            # Structural URL phishing heuristics (plain http:// registration, hyphen-stuffed lure domains)
+            # Structural & unencrypted http:// heuristics for non-official URLs
             if not is_official:
                 lure_hits_in_host = sum(1 for tok in _URL_LURE_TOKENS if tok in full_host)
                 has_phish_path = any(tok in target_lower for tok in _PHISHING_PATH_TOKENS)
 
-                if raw_url.lower().startswith("http://") and (has_phish_path or lure_hits_in_host >= 1):
-                    flags.append("insecure_phishing_url")
-                    score += 0.35
+                if raw_url.lower().startswith("http://"):
+                    if has_phish_path or lure_hits_in_host >= 1:
+                        flags.append("insecure_phishing_url")
+                        score += 0.35
+                    else:
+                        flags.append("insecure_http_url")
+                        score += 0.15
                     url_is_bad = True
-                    suspicious_domains.append(full_host or raw_domain)
+                    suspicious_domains.append(registered_domain or raw_domain)
 
                 if (
                     (full_host.count("-") >= 2 and lure_hits_in_host >= 2)
@@ -250,6 +282,34 @@ class DeterministicRuleEngine:
             flags.append("giveaway_phishing_lure")
             score += 0.35
             has_bad_url = True
+
+        # 3c. Unsolicited Loan / EMI Lure with Unverified Link or Callback
+        has_loan_lure = any(kw in lower_text for kw in self.loan_lure_keywords)
+        if has_loan_lure and (has_bad_url or (has_url and not official_domains) or has_phone):
+            flags.append("unsolicited_loan_lure")
+            score += 0.22
+
+        # 3d. Overseas Job & Trafficking Lure Detection (Strict Safety Guardrail)
+        has_overseas_dest = any(
+            re.search(rf"(?<!\w){re.escape(dest)}(?!\w)", lower_text)
+            for dest in self.overseas_job_destinations
+        )
+        has_job_role = any(
+            re.search(rf"(?<!\w){re.escape(role)}(?!\w)", lower_text)
+            for role in self.overseas_job_roles
+        )
+        trafficking_hits = sum(1 for rf in self.trafficking_red_flags if rf in lower_text)
+
+        if has_overseas_dest and has_job_role:
+            flags.append("overseas_job_unverified")
+            if trafficking_hits >= 1 or has_bad_url or has_phone or "urgency_pressure" in flags:
+                flags.append("overseas_job_trafficking_risk")
+                score += 0.80
+            else:
+                score = max(score, 0.55)
+        elif trafficking_hits >= 2 and has_job_role:
+            flags.append("overseas_job_trafficking_risk")
+            score += 0.80
 
         # 4. Detect Mentioned Brand (earliest whole-word match)
         detected_brand = self._detect_primary_brand(lower_text)
@@ -313,18 +373,29 @@ class DeterministicRuleEngine:
                 best_category = ScamCategory.PROMOTIONAL
             elif best_category == ScamCategory.BANK_KYC and is_safe_branch:
                 best_category = ScamCategory.SAFE
+            elif best_category == ScamCategory.LOAN_SCAM and "official_domain_only" in trust_signals:
+                best_category = ScamCategory.PROMOTIONAL
             else:
                 flags.append(f"keyword_{best_category.value}")
                 if best_category in {
                     ScamCategory.DIGITAL_ARREST,
                     ScamCategory.UPI_LOTTERY,
                     ScamCategory.UTILITY_THREAT,
+                    ScamCategory.JOB_TRAFFICKING_SCAM,
                 }:
                     score += min(0.65, 0.35 * best_hits)
                 else:
                     score += min(0.50, 0.25 * best_hits)
 
-        if "giveaway_phishing_lure" in flags and best_category in {None, ScamCategory.SAFE, ScamCategory.PROMOTIONAL}:
+        if "overseas_job_trafficking_risk" in flags or "overseas_job_unverified" in flags:
+            best_category = ScamCategory.JOB_TRAFFICKING_SCAM
+        elif "unsolicited_loan_lure" in flags and best_category in {
+            None, ScamCategory.SAFE, ScamCategory.PROMOTIONAL, ScamCategory.GENERIC_SCAM
+        }:
+            best_category = ScamCategory.LOAN_SCAM
+        elif "giveaway_phishing_lure" in flags and best_category in {
+            None, ScamCategory.SAFE, ScamCategory.PROMOTIONAL
+        }:
             best_category = ScamCategory.UPI_LOTTERY
 
         if is_promo_like and (has_bad_url or "personal_callback_phone" in flags):

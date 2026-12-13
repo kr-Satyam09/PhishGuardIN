@@ -27,9 +27,9 @@ from scam_explainer.pipeline.guardrails import (
     validate_text_input,
 )
 from scam_explainer.pipeline.orchestrator import ScamPipeline
-from scam_explainer.pipeline.phone_check import check_phone_number
+from scam_explainer.pipeline.phone_check import check_phone_number, record_phone_report
 from scam_explainer.pipeline.tts import synthesize_voice_note
-from scam_explainer.schemas import AnalysisResult, RiskLevel
+from scam_explainer.schemas import AnalysisResult, RiskLevel, ScamCategory
 
 logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
@@ -71,6 +71,7 @@ async def _enforce_rate_limit(update: Update) -> bool:
 
 CHAKSHU_URL = "https://sancharsaathi.gov.in/sfc/"
 CYBERCRIME_URL = "https://cybercrime.gov.in/"
+EMIGRATE_URL = "https://emigrate.gov.in/"
 
 LANG_KEYBOARD = InlineKeyboardMarkup(
     [
@@ -135,6 +136,9 @@ def _action_keyboard(result: AnalysisResult) -> InlineKeyboardMarkup | None:
             ]
         )
 
+    if result.category == ScamCategory.JOB_TRAFFICKING_SCAM:
+        rows.append([InlineKeyboardButton("🌐 Verify Agent on eMigrate", url=EMIGRATE_URL)])
+
     if result.risk_level == RiskLevel.HIGH:
         rows.append(_reporting_row())
         share_text = build_family_share_warning(
@@ -174,7 +178,12 @@ async def _send_result(update: Update, result: AnalysisResult) -> None:
         body = f"🔊 {result.explanation_local}\n\n🇬🇧 {result.explanation_en}"
 
     helpline_footer = ""
-    if result.risk_level == RiskLevel.HIGH:
+    if result.category == ScamCategory.JOB_TRAFFICKING_SCAM:
+        helpline_footer = (
+            "\n\n🛂 Verify overseas recruiting agents on emigrate.gov.in | MEA Helpline: 1800-11-3090 (WhatsApp: +91-74283-21144)\n"
+            "🆘 Minor (<18) targeted? Call 1098 (Child Helpline) | Women Helpline: 181 | Cyber Helpline: 1930"
+        )
+    elif result.risk_level == RiskLevel.HIGH:
         helpline_footer = (
             "\n\n📞 Lost money or shared an OTP? Call National Cyber Helpline 1930 immediately"
         )
@@ -345,16 +354,81 @@ async def checknumber_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
 
     res = check_phone_number(raw_number)
+
+    meta_lines: list[str] = [f"Number: {res.normalized}"]
+    if res.region_info:
+        meta_lines.append(f"Region: {res.region_info}")
+    if res.carrier_info:
+        meta_lines.append(f"Original Carrier: {res.carrier_info} (may vary if ported)")
+    if res.line_type:
+        meta_lines.append(f"Line Type: {res.line_type}")
+    if res.can_report:
+        if res.community_reports > 0:
+            meta_lines.append(
+                f"Community Spam Reports: ⚠️ {res.community_reports} user(s) flagged this number"
+            )
+        else:
+            meta_lines.append("Community Spam Reports: 0 (no reports logged yet)")
+
     reply = (
         f"{res.risk_badge}\n"
-        f"Number: {res.normalized}\n\n"
-        f"{res.verdict}\n\n"
-        f"Advice: {res.advice}"
+        + "\n".join(meta_lines)
+        + f"\n\n{res.verdict}\n\n"
+        + f"Advice: {res.advice}"
     )
+
+    rows: list[list[InlineKeyboardButton]] = []
+    if res.can_report and len(res.normalized) <= 32:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    "🚩 Report Number as Spam/Scam",
+                    callback_data=f"repnum:{res.normalized}",
+                )
+            ]
+        )
+    rows.append(_reporting_row())
+
     await update.message.reply_text(
         reply,
-        reply_markup=InlineKeyboardMarkup([_reporting_row()]),
+        reply_markup=InlineKeyboardMarkup(rows),
     )
+
+
+async def handle_report_number(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if query is None or not query.data or update.effective_user is None:
+        return
+    await query.answer()
+
+    normalized = query.data.split(":", 1)[1].strip()
+    if not normalized:
+        return
+
+    try:
+        counted_new, total = record_phone_report(normalized, update.effective_user.id)
+        existing_rows = (
+            query.message.reply_markup.inline_keyboard
+            if (query.message and query.message.reply_markup)
+            else ()
+        )
+        url_rows = [list(row) for row in existing_rows if any(btn.url for btn in row)]
+        await query.edit_message_reply_markup(
+            reply_markup=InlineKeyboardMarkup(url_rows) if url_rows else None
+        )
+
+        if query.message:
+            if counted_new:
+                await query.message.reply_text(
+                    f"🚩 Logged anonymized spam report for {normalized} (Total community reports: {total}). "
+                    "Please also report it on Sanchar Saathi (Chakshu) for official telecom action."
+                )
+            else:
+                await query.message.reply_text(
+                    f"ℹ️ You have already reported {normalized} (Total community reports: {total})."
+                )
+    except Exception:
+        logger.exception("Failed to log community phone report")
 
 
 async def share_warning_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -409,7 +483,11 @@ async def handle_feedback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         helpful = val_str == "1"
         pipeline.record_feedback(log_id, helpful=helpful)
 
-        existing_rows = query.message.reply_markup.inline_keyboard if (query.message and query.message.reply_markup) else ()
+        existing_rows = (
+            query.message.reply_markup.inline_keyboard
+            if (query.message and query.message.reply_markup)
+            else ()
+        )
         url_rows = [list(row) for row in existing_rows if any(btn.url for btn in row)]
         await query.edit_message_reply_markup(
             reply_markup=InlineKeyboardMarkup(url_rows) if url_rows else None
@@ -454,6 +532,7 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(handle_language_choice, pattern=r"^lang:[a-z]{2}$"))
     app.add_handler(CallbackQueryHandler(handle_feedback, pattern=r"^fb:\d+:[01]$"))
     app.add_handler(CallbackQueryHandler(handle_correction, pattern=r"^corr:\d+:(safe|scam)$"))
+    app.add_handler(CallbackQueryHandler(handle_report_number, pattern=r"^repnum:"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
     app.add_handler(MessageHandler(filters.PHOTO, handle_photo))
     app.add_handler(CommandHandler("checknumber", checknumber_command))

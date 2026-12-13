@@ -11,5 +11,6 @@ joblib>=1.4
 edge-tts>=7.3
 sqlalchemy>=2.0
 psycopg[binary]>=3.2
+phonenumbers>=8.13
 opencv-python-headless>=4.10
 google-genai>=1.0,<3.0

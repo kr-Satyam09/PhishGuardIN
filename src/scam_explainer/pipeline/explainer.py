@@ -25,8 +25,12 @@ _CRITICAL_RISK_FLAGS = {
     "upi_qr_receive_scam",
     "newly_registered_domain",
     "insecure_phishing_url",
+    "insecure_http_url",
     "suspicious_url_structure",
     "giveaway_phishing_lure",
+    "unsolicited_loan_lure",
+    "overseas_job_unverified",
+    "overseas_job_trafficking_risk",
 }
 
 _BANK_CARD_HINTS = (
@@ -69,10 +73,10 @@ class PlainLanguageExplainer:
         sanitized_text: str = "",
     ) -> str:
         t = self.templates.get(lang, self.templates["en"])
+        t_en = self.templates["en"]
         topics_map = self.topics.get(lang, self.topics["en"])
         lower_text = sanitized_text.lower()
 
-        # Dedicated fallback for benign UPI payment QR codes (never prints bank-card advice)
         is_upi_qr = (
             "upi_qr_payment" in rule_result.flags
             or "standard_upi_qr" in rule_result.trust_signals
@@ -130,7 +134,9 @@ class PlainLanguageExplainer:
             else:
                 reasons.append(t["reason_safe_default"])
         else:
-            if "apk_download" in rule_result.flags:
+            if category == ScamCategory.JOB_TRAFFICKING_SCAM:
+                reasons.append(t.get("reason_job_trafficking", t_en["reason_job_trafficking"]))
+            elif "apk_download" in rule_result.flags:
                 reasons.append(t["reason_apk"])
             elif "brand_spoofing" in rule_result.flags:
                 reasons.append(t["reason_spoof"].format(domain=bad_domain))
@@ -143,8 +149,12 @@ class PlainLanguageExplainer:
                 reasons.append(t["reason_spoof"].format(domain=bad_domain))
             elif "newly_registered_domain" in rule_result.flags or "young_domain" in rule_result.flags:
                 reasons.append(t.get("reason_new_domain", t["reason_spoof"]).format(domain=bad_domain))
+            elif "unsolicited_loan_lure" in rule_result.flags:
+                reasons.append(t.get("reason_loan_lure", t_en["reason_loan_lure"]))
             elif "shortened_url" in rule_result.flags:
                 reasons.append(t["reason_short_url"])
+            elif "insecure_http_url" in rule_result.flags:
+                reasons.append(t.get("reason_insecure_http", t_en["reason_insecure_http"]))
 
             if "personal_callback_phone" in rule_result.flags:
                 reasons.append(t["reason_callback"])
@@ -164,7 +174,7 @@ class PlainLanguageExplainer:
 
         reason_sentence = reasons[0]
 
-        # 3. Context-Aware Action sentence (never mentions bank card unless relevant)
+        # 3. Context-Aware Action sentence
         is_banking_context = any(tok in lower_text for tok in _BANK_CARD_HINTS)
         if risk_level == RiskLevel.LOW:
             if "safe_branch_visit" in rule_result.trust_signals:
@@ -177,6 +187,8 @@ class PlainLanguageExplainer:
                 action = "Even when a message looks routine, avoid sharing OTPs, passwords, or personal details with unverified senders."
             else:
                 action = t["action_safe"]
+        elif category == ScamCategory.JOB_TRAFFICKING_SCAM:
+            action = t.get("action_job_trafficking", t_en["action_job_trafficking"])
         elif category == ScamCategory.DIGITAL_ARREST:
             action = t["action_digital_arrest"]
         elif rule_result.has_url and rule_result.has_phone:
@@ -210,6 +222,13 @@ class PlainLanguageExplainer:
             if (payee_name or upi_id or "upi_qr_payment" in rule_result.flags)
             else ""
         )
+        trafficking_instruction = (
+            "CRITICAL SAFETY RULE: Because this involves an overseas job/recruitment offer, "
+            "explicitly warn the user to NEVER travel for work on a tourist visa or surrender their passport, "
+            "and advise verifying the recruiting agent's MEA license on emigrate.gov.in or calling 1800-11-3090.\n"
+            if category == ScamCategory.JOB_TRAFFICKING_SCAM
+            else ""
+        )
 
         prompt = (
             f"You are a calm safety assistant explaining an SMS, WhatsApp message, screenshot, or UPI QR scan to an Indian user.\n"
@@ -223,8 +242,9 @@ class PlainLanguageExplainer:
             f"Suspicious Domains: {rule_result.suspicious_domains}\n"
             f"Has URL: {rule_result.has_url} | Has Personal Phone: {rule_result.has_phone}\n"
             f"{upi_hint}"
+            f"{trafficking_instruction}"
             f"Redacted Content: {sanitized_text}\n\n"
-            f"Write EXACTLY 3 short, calm, plain-language sentences (under 50 words total): "
+            f"Write EXACTLY 3 short, calm, plain-language sentences (under 55 words total): "
             f"(1) Clear verdict referencing what this specific message or QR code claims (if a UPI QR payee name is present, name them), "
             f"(2) Why it is risky or safe based ONLY on the flags, links, or trust signals above, "
             f"(3) Exact safe next step tailored to this content (never mention clicking a link if Has URL is False, "
@@ -273,6 +293,7 @@ class PlainLanguageExplainer:
             or "brand_spoofing" in rule_result.flags
             or "upi_qr_receive_scam" in rule_result.flags
             or "newly_registered_domain" in rule_result.flags
+            or "overseas_job_trafficking_risk" in rule_result.flags
             or (
                 "suspicious_url_structure" in rule_result.flags
                 and (
@@ -282,9 +303,14 @@ class PlainLanguageExplainer:
             )
         ):
             risk_level = RiskLevel.HIGH
-            final_score = max(final_score, 0.75)
-        elif final_score >= 0.45:
+            final_score = max(
+                final_score,
+                0.85 if "overseas_job_trafficking_risk" in rule_result.flags else 0.75,
+            )
+        elif final_score >= 0.45 or "overseas_job_unverified" in rule_result.flags:
             risk_level = RiskLevel.MEDIUM
+            if "overseas_job_unverified" in rule_result.flags:
+                final_score = max(final_score, 0.52)
         else:
             risk_level = RiskLevel.LOW
 

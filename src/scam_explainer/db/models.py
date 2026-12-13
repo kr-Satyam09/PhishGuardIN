@@ -37,3 +37,29 @@ class UserPreference(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+
+
+class PhoneReport(Base):
+    """Stores privacy-preserving (SHA-256 hashed) community spam/scam report counts."""
+
+    __tablename__ = "phone_reports"
+
+    number_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    report_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_reported_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class PhoneReportVote(Base):
+    """Prevents duplicate spam-report votes from the same user (both keys hashed)."""
+
+    __tablename__ = "phone_report_votes"
+
+    number_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )

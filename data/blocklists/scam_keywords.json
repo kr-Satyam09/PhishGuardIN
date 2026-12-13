@@ -5,17 +5,19 @@
   ],
   "shortener_domains": [
     "bit.ly", "tinyurl.com", "t.co", "rb.gy", "cutt.ly",
-    "is.gd", "shorturl.at", "tiny.cc", "ow.ly", "goo.gl"
+    "is.gd", "shorturl.at", "tiny.cc", "ow.ly", "goo.gl",
+    "hu3.in", "ct3.io", "short.gy", "rebrand.ly", "surl.li"
   ],
   "official_allowlist_domains": [
     "jio.com", "airtel.in", "myvi.in", "bsnl.co.in",
     "sbi.co.in", "onlinesbi.sbi", "hdfcbank.com", "icicibank.com",
     "axisbank.com", "indianbank.in", "pnbindia.in", "bankofbaroda.in",
-    "canarabank.com", "kotak.com", "unionbankofindia.co.in", "idfcfirstbank.com",
-    "paytm.com", "phonepe.com", "google.com", "npci.org.in",
+    "canarabank.com", "kotak.com", "kotak811.com", "unionbankofindia.co.in", "idfcfirstbank.com",
+    "paytm.com", "phonepe.com", "phone.pe", "mobikwik.com", "google.com", "npci.org.in",
     "rbi.org.in", "uidai.gov.in", "epfindia.gov.in", "indiapost.gov.in",
-    "irctc.co.in", "incometax.gov.in", "sancharsaathi.gov.in",
+    "irctc.co.in", "incometax.gov.in", "sancharsaathi.gov.in", "emigrate.gov.in", "cybercrime.gov.in",
     "amazon.in", "flipkart.com", "myntra.com", "swiggy.com", "zomato.com",
+    "bata.in", "bata.com", "nykaa.com", "ajio.com", "tatacliq.com",
     "canva.com", "netflix.com", "hotstar.com", "spotify.com", "youtube.com",
     "microsoft.com", "apple.com"
   ],
@@ -25,10 +27,13 @@
     "hdfc": ["hdfcbank.com"],
     "icici": ["icicibank.com"],
     "axis": ["axisbank.com"],
+    "kotak": ["kotak.com", "kotak811.com"],
     "indianbank": ["indianbank.in"],
     "pnb": ["pnbindia.in"],
     "paytm": ["paytm.com"],
-    "phonepe": ["phonepe.com"],
+    "phonepe": ["phonepe.com", "phone.pe"],
+    "mobikwik": ["mobikwik.com"],
+    "bata": ["bata.in", "bata.com"],
     "jio": ["jio.com"],
     "airtel": ["airtel.in"],
     "canva": ["canva.com"],
@@ -41,6 +46,8 @@
     "indiapost": ["indiapost.gov.in"]
   },
   "brand_display_names": {
+    "kotak mahindra": "Kotak Mahindra Bank",
+    "kotak": "Kotak Mahindra Bank",
     "indian bank": "Indian Bank",
     "hdfc": "HDFC Bank",
     "icici": "ICICI Bank",
@@ -52,6 +59,8 @@
     "airtel": "Airtel",
     "paytm": "Paytm",
     "phonepe": "PhonePe",
+    "mobikwik": "MobiKwik",
+    "bata": "Bata",
     "canva": "Canva",
     "netflix": "Netflix",
     "amazon": "Amazon",
@@ -76,7 +85,38 @@
     "data pack", "free data", "gb data", "recharge plan", "unlimited calls",
     "canva", "netflix", "prime", "hotstar", "spotify", "subscription",
     "12-month", "12 month", "6 month", "free trial", "coupon code",
-    "festive offer", "special offer", "extra data", "validity", "offer"
+    "festive offer", "special offer", "extra data", "validity", "offer",
+    "bonus points", "new collection"
+  ],
+  "loan_lure_keywords": [
+    "personal loan available", "instant personal loan", "pre-approved loan",
+    "pre approved loan", "choose your emi tenure", "emi tenure",
+    "instant loan approval", "loan without cibil", "zero cibil loan",
+    "low interest loan", "loan sanctioned", "avail loan now",
+    "loan amount approved", "turant loan"
+  ],
+  "overseas_job_destinations": [
+    "thailand", "bangkok", "myanmar", "myawaddy", "cambodia", "poipet",
+    "sihanoukville", "laos", "golden triangle", "malaysia", "vietnam",
+    "dubai", "uae", "gulf", "oman", "qatar", "kuwait", "bahrain",
+    "saudi", "singapore", "abroad", "overseas", "foreign country",
+    "videsh mein naukri", "videsh job"
+  ],
+  "overseas_job_roles": [
+    "job", "jobs", "hiring", "vacancy", "recruitment", "offer letter",
+    "data entry", "customer support", "call center", "chat support",
+    "typing job", "factory job", "helper job", "salary", "work visa",
+    "work permit", "naukri", "bharti", "direct joining"
+  ],
+  "trafficking_red_flags": [
+    "tourist visa", "visit visa", "visa on arrival", "converted to work visa",
+    "convert to work visa", "submit original passport", "original passport",
+    "hand over passport", "passport deposit", "keep your passport",
+    "send passport copy immediately", "no interview", "without interview",
+    "free flight", "free ticket", "free stay and food", "free food and accommodation",
+    "do not tell parents", "don't tell parents", "do not tell family",
+    "don't tell family", "keep it secret", "urgent departure",
+    "visa processing fee", "registration fee for job", "security deposit for job"
   ],
   "category_keywords": {
     "utility_threat": [
@@ -113,10 +153,21 @@
       "free netflix", "free 3 month recharge", "pm free recharge",
       "muft recharge", "muft data"
     ],
+    "loan_scam": [
+      "personal loan available", "instant personal loan", "zero cibil loan",
+      "loan without documents", "processing fee for loan", "loan approved pay fee",
+      "choose your emi tenure", "instant loan app", "turant loan"
+    ],
     "job_scam": [
       "part time job daily", "work from home earn daily", "like youtube videos earn",
       "telegram task job", "earn 5000 daily", "prepaid task", "hotel review job",
-      "ghar baithe kamaye"
+      "ghar baithe kamaye", "registration fee for job", "security deposit for job"
+    ],
+    "job_trafficking_scam": [
+      "data entry job in thailand", "job in cambodia", "job in myanmar", "job in laos",
+      "work on tourist visa", "tourist visa job", "visit visa job",
+      "submit original passport", "free flight and accommodation job",
+      "videsh mein naukri bina interview"
     ],
     "relative_emergency": [
       "lost my phone this is my new number", "urgent hospital emergency send money",
