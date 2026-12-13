@@ -1,4 +1,4 @@
-"""SQLite analytics, owner /stats formatter, and family-share alert builder."""
+"""Database analytics (PostgreSQL + SQLite), owner /stats formatter, and family-share alerts."""
 
 import sqlite3
 import statistics
@@ -6,6 +6,10 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
+from sqlalchemy import and_, func, or_
+
+from scam_explainer.db.database import SessionLocal, init_db
+from scam_explainer.db.models import ScanLog
 
 
 class BotStats(BaseModel):
@@ -34,8 +38,100 @@ def _pick_column(columns: set[str], candidates: tuple[str, ...]) -> str | None:
     return None
 
 
-def compute_bot_stats(db_path: Path | str) -> BotStats:
-    """Computes operational and active-learning metrics directly from scan_logs."""
+def _compute_stats_sqlalchemy() -> BotStats:
+    """Computes operational and active-learning metrics via SQLAlchemy (Postgres or SQLite)."""
+    init_db()
+    with SessionLocal() as session:
+        total_scans = int(session.query(func.count(ScanLog.id)).scalar() or 0)
+        if total_scans == 0:
+            return BotStats()
+
+        stats = BotStats(total_scans=total_scans)
+
+        risk_rows = (
+            session.query(
+                func.upper(func.coalesce(ScanLog.risk_level, "")),
+                func.count(ScanLog.id),
+            )
+            .group_by(func.upper(func.coalesce(ScanLog.risk_level, "")))
+            .all()
+        )
+        for level, cnt in risk_rows:
+            if level == "HIGH":
+                stats.high_risk_count = int(cnt)
+            elif level == "MEDIUM":
+                stats.medium_risk_count = int(cnt)
+            elif level == "LOW":
+                stats.low_risk_count = int(cnt)
+
+        lat_rows = (
+            session.query(ScanLog.latency_ms)
+            .filter(ScanLog.latency_ms.is_not(None))
+            .all()
+        )
+        latencies = [float(r[0]) for r in lat_rows if float(r[0]) >= 0]
+        if latencies:
+            stats.median_latency_ms = round(statistics.median(latencies), 1)
+
+        helpful = int(
+            session.query(func.count(ScanLog.id))
+            .filter(ScanLog.user_helpful.is_(True))
+            .scalar()
+            or 0
+        )
+        unhelpful = int(
+            session.query(func.count(ScanLog.id))
+            .filter(ScanLog.user_helpful.is_(False))
+            .scalar()
+            or 0
+        )
+        stats.helpful_votes = helpful
+        stats.unhelpful_votes = unhelpful
+        total_votes = helpful + unhelpful
+        if total_votes > 0:
+            stats.helpful_rate_pct = round((helpful / total_votes) * 100.0, 1)
+
+        stats.corrections_count = int(
+            session.query(func.count(ScanLog.id))
+            .filter(
+                ScanLog.user_correction.is_not(None),
+                func.trim(ScanLog.user_correction) != "",
+            )
+            .scalar()
+            or 0
+        )
+
+        cat_rows = (
+            session.query(ScanLog.category, func.count(ScanLog.id).label("c"))
+            .filter(
+                ScanLog.category.is_not(None),
+                func.lower(ScanLog.category).notin_(["safe", "promotional", ""]),
+            )
+            .group_by(ScanLog.category)
+            .order_by(func.count(ScanLog.id).desc())
+            .limit(5)
+            .all()
+        )
+        stats.top_categories = [(str(cat), int(cnt)) for cat, cnt in cat_rows]
+
+        in_rows = (
+            session.query(
+                func.coalesce(ScanLog.input_type, "unknown"),
+                func.count(ScanLog.id),
+            )
+            .group_by(func.coalesce(ScanLog.input_type, "unknown"))
+            .all()
+        )
+        stats.input_breakdown = {str(k): int(v) for k, v in in_rows}
+
+    return stats
+
+
+def compute_bot_stats(db_path: Path | str | None = None) -> BotStats:
+    """Computes operational metrics from the active SQLAlchemy DB (or an explicit SQLite file)."""
+    if db_path is None:
+        return _compute_stats_sqlalchemy()
+
     path = Path(db_path)
     if not path.exists():
         return BotStats()
@@ -186,8 +282,49 @@ def build_family_share_warning(
     return f"{header}\n\n" + "\n\n".join(body_parts) + f"\n\n{footer}"
 
 
-def fetch_correction_rows(db_path: Path | str) -> list[dict[str, Any]]:
+def _fetch_corrections_sqlalchemy() -> list[dict[str, Any]]:
+    init_db()
+    with SessionLocal() as session:
+        rows = (
+            session.query(ScanLog)
+            .filter(
+                or_(
+                    ScanLog.user_helpful.is_(False),
+                    and_(
+                        ScanLog.user_correction.is_not(None),
+                        func.trim(ScanLog.user_correction) != "",
+                    ),
+                )
+            )
+            .order_by(ScanLog.id.desc())
+            .all()
+        )
+        exported: list[dict[str, Any]] = []
+        for row in rows:
+            corr_val = (row.user_correction or "").strip()
+            exported.append(
+                {
+                    "scan_id": row.id,
+                    "timestamp": row.created_at.isoformat() if row.created_at else "",
+                    "input_type": row.input_type or "",
+                    "predicted_risk_level": row.risk_level or "",
+                    "predicted_risk_score": row.final_score,
+                    "predicted_category": row.category or "",
+                    "flags_json": row.flags_json or "[]",
+                    "model_name": row.model_name or "",
+                    "user_helpful": row.user_helpful,
+                    "user_correction": corr_val,
+                    "suggested_label": "safe" if corr_val.lower() == "safe" else "",
+                }
+            )
+        return exported
+
+
+def fetch_correction_rows(db_path: Path | str | None = None) -> list[dict[str, Any]]:
     """Extracts user-flagged corrections (👎) from scan_logs (zero-text-retention metadata)."""
+    if db_path is None:
+        return _fetch_corrections_sqlalchemy()
+
     path = Path(db_path)
     if not path.exists():
         return []

@@ -389,11 +389,7 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         )
         return
 
-    db_path = settings.resolved_database_path
-    if not db_path.exists():
-        db_path = Path("scam_explainer.db")
-
-    stats = compute_bot_stats(db_path)
+    stats = compute_bot_stats()
     await update.message.reply_text(format_stats_message(stats))
 
 
