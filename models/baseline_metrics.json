@@ -1,9 +1,9 @@
 {
-  "model_name": "tfidf_char_logreg_v2",
-  "train_rows": 3428,
-  "test_rows": 858,
-  "macro_f1": 0.8932,
-  "weighted_f1": 0.932,
-  "binary_scam_recall": 0.9529,
-  "non_scam_fpr": 0.0264
+  "model_name": "tfidf_char_logreg_v3",
+  "train_rows": 3444,
+  "test_rows": 862,
+  "macro_f1": 0.7726,
+  "weighted_f1": 0.9181,
+  "binary_scam_recall": 0.9483,
+  "non_scam_fpr": 0.0241
 }

@@ -62,10 +62,10 @@ def main() -> None:
     print(f"Safe/Promo False Positive:    {fpr:.4f}")
 
     MODEL_OUT.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"pipeline": clf, "model_name": "tfidf_char_logreg_v2"}, MODEL_OUT)
+    joblib.dump({"pipeline": clf, "model_name": "tfidf_char_logreg_v3"}, MODEL_OUT)
 
     metrics = {
-        "model_name": "tfidf_char_logreg_v2",
+        "model_name": "tfidf_char_logreg_v3",
         "train_rows": int(len(train_df)),
         "test_rows": int(len(test_df)),
         "macro_f1": round(macro_f1, 4),
