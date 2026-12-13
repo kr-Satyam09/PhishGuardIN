@@ -389,8 +389,12 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         )
         return
 
-    stats = compute_bot_stats()
-    await update.message.reply_text(format_stats_message(stats))
+    try:
+        stats = compute_bot_stats()
+        await update.message.reply_text(format_stats_message(stats))
+    except Exception as exc:
+        logger.exception("Error computing /stats")
+        await update.message.reply_text(f"⚠️ Could not load stats: {exc}")
 
 
 async def handle_feedback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

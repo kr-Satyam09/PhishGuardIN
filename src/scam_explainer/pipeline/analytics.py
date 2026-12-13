@@ -49,20 +49,18 @@ def _compute_stats_sqlalchemy() -> BotStats:
         stats = BotStats(total_scans=total_scans)
 
         risk_rows = (
-            session.query(
-                func.upper(func.coalesce(ScanLog.risk_level, "")),
-                func.count(ScanLog.id),
-            )
-            .group_by(func.upper(func.coalesce(ScanLog.risk_level, "")))
+            session.query(ScanLog.risk_level, func.count(ScanLog.id))
+            .group_by(ScanLog.risk_level)
             .all()
         )
-        for level, cnt in risk_rows:
+        for raw_level, cnt in risk_rows:
+            level = (raw_level or "").strip().upper()
             if level == "HIGH":
-                stats.high_risk_count = int(cnt)
+                stats.high_risk_count += int(cnt)
             elif level == "MEDIUM":
-                stats.medium_risk_count = int(cnt)
+                stats.medium_risk_count += int(cnt)
             elif level == "LOW":
-                stats.low_risk_count = int(cnt)
+                stats.low_risk_count += int(cnt)
 
         lat_rows = (
             session.query(ScanLog.latency_ms)
@@ -115,14 +113,15 @@ def _compute_stats_sqlalchemy() -> BotStats:
         stats.top_categories = [(str(cat), int(cnt)) for cat, cnt in cat_rows]
 
         in_rows = (
-            session.query(
-                func.coalesce(ScanLog.input_type, "unknown"),
-                func.count(ScanLog.id),
-            )
-            .group_by(func.coalesce(ScanLog.input_type, "unknown"))
+            session.query(ScanLog.input_type, func.count(ScanLog.id))
+            .group_by(ScanLog.input_type)
             .all()
         )
-        stats.input_breakdown = {str(k): int(v) for k, v in in_rows}
+        breakdown: dict[str, int] = {}
+        for raw_in, cnt in in_rows:
+            key = (raw_in or "unknown").strip() or "unknown"
+            breakdown[key] = breakdown.get(key, 0) + int(cnt)
+        stats.input_breakdown = breakdown
 
     return stats
 
