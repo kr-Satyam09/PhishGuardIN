@@ -32,3 +32,4 @@ data/datasets/processed/corrections_review.csv
 .vscode/
 .DS_Store
 Thumbs.db
+*.egg-info/
