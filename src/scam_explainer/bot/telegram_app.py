@@ -1,4 +1,5 @@
 import logging
+import re
 import tempfile
 from pathlib import Path
 
@@ -47,6 +48,20 @@ rate_limiter = SlidingWindowRateLimiter(
     max_requests=settings.rate_limit_max_requests,
     window_seconds=settings.rate_limit_window_seconds,
 )
+
+
+def _sanitize_for_tts(text: str, lang: str) -> str:
+    """Strips symbols/markdown that can cause edge-tts to return empty audio."""
+    cleaned = text.strip()
+    if lang == "en":
+        cleaned = cleaned.replace("₹", "rupees ")
+    elif lang == "hi":
+        cleaned = cleaned.replace("₹", "रुपये ")
+    else:
+        cleaned = cleaned.replace("₹", "Rs ")
+    cleaned = re.sub(r"[*_`#<>|~]", "", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
 
 
 async def _enforce_rate_limit(update: Update) -> bool:
@@ -199,11 +214,23 @@ async def _send_result(update: Update, result: AnalysisResult) -> None:
         reply_markup=_action_keyboard(result),
     )
 
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        ogg_path = Path(tmp_dir) / "warning.ogg"
-        await synthesize_voice_note(result.explanation_local, ogg_path, lang=result.language)
-        with ogg_path.open("rb") as voice_file:
-            await update.message.reply_voice(voice=voice_file)
+    tts_text = _sanitize_for_tts(result.explanation_local, result.language)
+    if not tts_text:
+        return
+
+    try:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            ogg_path = Path(tmp_dir) / "warning.ogg"
+            await synthesize_voice_note(tts_text, ogg_path, lang=result.language)
+            if ogg_path.exists() and ogg_path.stat().st_size > 0:
+                with ogg_path.open("rb") as voice_file:
+                    await update.message.reply_voice(voice=voice_file)
+    except Exception:
+        logger.warning(
+            "Voice note synthesis failed for lang=%s; text verdict delivered cleanly.",
+            result.language,
+            exc_info=True,
+        )
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -258,9 +285,11 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         result = await pipeline.analyze_text(update.message.text, lang=lang)
         await _send_result(update, result)
         await status_msg.delete()
-    except Exception as exc:
+    except Exception:
         logger.exception("Error processing text message")
-        await status_msg.edit_text(f"Sorry, could not analyze this message: {exc}")
+        await status_msg.edit_text(
+            "Sorry, something went wrong while analyzing this message. Please try again in a moment."
+        )
 
 
 async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -286,9 +315,11 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await status_msg.delete()
     except ValueError as ve:
         await status_msg.edit_text(str(ve))
-    except Exception as exc:
+    except Exception:
         logger.exception("Error processing photo message")
-        await status_msg.edit_text(f"Sorry, could not scan this screenshot: {exc}")
+        await status_msg.edit_text(
+            "Sorry, could not scan this screenshot right now. Please try again in a moment."
+        )
 
 
 async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -335,12 +366,16 @@ async def handle_voice_or_audio(update: Update, context: ContextTypes.DEFAULT_TY
         await status_msg.delete()
     except ValueError as ve:
         await status_msg.edit_text(str(ve))
-    except Exception as exc:
+    except Exception:
         logger.exception("Error processing voice/audio message")
         try:
-            await status_msg.edit_text(f"Sorry, could not analyze this audio: {exc}")
+            await status_msg.edit_text(
+                "Sorry, could not analyze this audio right now. Please try again in a moment."
+            )
         except Exception:
-            await update.message.reply_text(f"Sorry, could not analyze this audio: {exc}")
+            await update.message.reply_text(
+                "Sorry, could not analyze this audio right now. Please try again in a moment."
+            )
 
 
 async def checknumber_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -466,9 +501,9 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     try:
         stats = compute_bot_stats()
         await update.message.reply_text(format_stats_message(stats))
-    except Exception as exc:
+    except Exception:
         logger.exception("Error computing /stats")
-        await update.message.reply_text(f"⚠️ Could not load stats: {exc}")
+        await update.message.reply_text("⚠️ Could not load stats right now. Please check Render logs.")
 
 
 async def handle_feedback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

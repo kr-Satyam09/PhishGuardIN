@@ -14,8 +14,9 @@
     "axisbank.com", "indianbank.in", "pnbindia.in", "bankofbaroda.in",
     "canarabank.com", "kotak.com", "kotak811.com", "unionbankofindia.co.in", "idfcfirstbank.com",
     "paytm.com", "phonepe.com", "phone.pe", "mobikwik.com", "google.com", "npci.org.in",
-    "rbi.org.in", "uidai.gov.in", "epfindia.gov.in", "indiapost.gov.in",
+    "rbi.org.in", "uidai.gov.in", "epfindia.gov.in", "indiapost.gov.in", "parivahan.gov.in",
     "irctc.co.in", "incometax.gov.in", "sancharsaathi.gov.in", "emigrate.gov.in", "cybercrime.gov.in",
+    "trai.gov.in", "tcs.com", "infosys.com", "wipro.com", "hcltech.com", "accenture.com",
     "amazon.in", "flipkart.com", "myntra.com", "swiggy.com", "zomato.com",
     "bata.in", "bata.com", "nykaa.com", "ajio.com", "tatacliq.com",
     "canva.com", "netflix.com", "hotstar.com", "spotify.com", "youtube.com",
@@ -43,7 +44,13 @@
     "rbi": ["rbi.org.in"],
     "uidai": ["uidai.gov.in"],
     "epfo": ["epfindia.gov.in"],
-    "indiapost": ["indiapost.gov.in"]
+    "indiapost": ["indiapost.gov.in"],
+    "parivahan": ["parivahan.gov.in"],
+    "trai": ["trai.gov.in"],
+    "tcs": ["tcs.com"],
+    "infosys": ["infosys.com"],
+    "wipro": ["wipro.com"],
+    "uppcl": ["uppclonline.com", "uppcl.org"]
   },
   "brand_display_names": {
     "kotak mahindra": "Kotak Mahindra Bank",
@@ -66,6 +73,11 @@
     "amazon": "Amazon",
     "flipkart": "Flipkart",
     "india post": "India Post",
+    "parivahan": "Parivahan (RTO)",
+    "trai": "TRAI",
+    "tcs": "TCS",
+    "infosys": "Infosys",
+    "wipro": "Wipro",
     "fedex": "FedEx",
     "dhl": "DHL",
     "irctc": "IRCTC",
@@ -85,7 +97,7 @@
     "data pack", "free data", "gb data", "recharge plan", "unlimited calls",
     "canva", "netflix", "prime", "hotstar", "spotify", "subscription",
     "12-month", "12 month", "6 month", "free trial", "coupon code",
-    "festive offer", "special offer", "extra data", "validity", "offer",
+    "festive offer", "special offer", "extra data", "validity",
     "bonus points", "new collection"
   ],
   "loan_lure_keywords": [
@@ -126,26 +138,34 @@
     ],
     "bank_kyc": [
       "kyc expired", "kyc suspended", "update kyc immediately", "complete kyc",
+      "incomplete kyc", "incomplete pan", "pan card kyc", "kyc desk",
       "account will be blocked", "account is going to be blocked", "account has been suspended",
-      "account block today", "pan update immediately", "netbanking blocked", "yono blocked",
-      "khata band ho jayega", "verify your bank account", "re-kyc link"
+      "will be suspended", "services will be suspended", "account block today",
+      "pan update immediately", "netbanking blocked", "yono blocked",
+      "khata band ho jayega", "verify your bank account", "re-kyc link",
+      "keep your account active"
     ],
     "digital_arrest": [
-      "digital arrest", "house arrest", "cbi officer", "enforcement directorate",
-      "narcotics bureau", "crime branch", "arrest warrant", "fir registered against",
-      "skype verification", "video call verification", "money laundering",
-      "customs seized your", "rbi safe account", "transfer to verification account"
+      "digital arrest", "house arrest", "cbi officer", "cyber officer", "cyber cell",
+      "enforcement directorate", "narcotics bureau", "crime branch", "arrest warrant",
+      "non-bailable", "avoid arrest", "fir registered against", "fir has been filed",
+      "skype verification", "skype id", "whatsapp video call", "video call verification",
+      "record your statement", "money laundering", "customs seized your",
+      "seized at mumbai airport", "seized at delhi airport", "trai final warning",
+      "illegal extortion", "rbi safe account", "transfer to verification account"
     ],
     "parcel_customs": [
       "parcel detained", "illegal items in parcel", "customs clearance fee",
       "package held at customs", "redelivery fee", "address incomplete pay",
-      "courier seized", "parcel seized"
+      "incomplete address", "could not be delivered", "returned to sender",
+      "update your delivery details", "courier seized", "parcel seized"
     ],
     "upi_lottery": [
       "won lottery", "kbc winner", "kbc lucky draw", "enter upi pin to receive",
+      "enter your upi pin", "enter your pin to claim", "pin to claim", "pin to receive",
       "upi pin enter karein", "processing fee for prize", "claim your prize money",
       "accept collect request", "paise receive karne ke liye upi pin",
-      "won rs 25 lakh", "jeet liya hai lottery"
+      "won rs 25 lakh", "jeet liya hai lottery", "cashback voucher", "business army account"
     ],
     "subscription_offer_scam": [
       "free 12-month", "free 12 month", "free recharge for all", "free data for all users",
@@ -160,8 +180,11 @@
     ],
     "job_scam": [
       "part time job daily", "work from home earn daily", "like youtube videos earn",
+      "subscribe to youtube channels", "rate google maps", "per task",
       "telegram task job", "earn 5000 daily", "prepaid task", "hotel review job",
-      "ghar baithe kamaye", "registration fee for job", "security deposit for job"
+      "zero investment", "welcome bonus", "ghar baithe kamaye",
+      "registration fee for job", "security deposit for job",
+      "background verification deposit", "interview pass"
     ],
     "job_trafficking_scam": [
       "data entry job in thailand", "job in cambodia", "job in myanmar", "job in laos",
@@ -176,11 +199,12 @@
     ]
   },
   "urgency_triggers": [
-    "immediately", "within 2 hours", "within 24 hours", "tonight at",
-    "today 9", "aaj raat", "turant", "last warning", "final notice",
+    "immediately", "within 1 hour", "within 2 hours", "within 12 hours", "within 24 hours",
+    "in 2 hours", "expires in", "tonight at", "today 9", "aaj raat", "turant",
+    "last warning", "final warning", "final notice", "right now",
     "do not tell anyone", "do not tell family", "before midnight"
   ],
   "callback_triggers": [
-    "call", "contact", "sampark", "phone kare", "whatsapp", "officer", "helpline"
+    "call", "contact", "sampark", "phone kare", "whatsapp", "officer", "helpline", "desk", "connect"
   ]
 }

@@ -4,9 +4,6 @@ from pathlib import Path
 
 import httpx
 import tldextract
-import ipaddress
-import socket
-from urllib.parse import urlparse
 
 from scam_explainer.config import settings
 from scam_explainer.pipeline.domain_age import DomainAgeChecker
@@ -16,22 +13,91 @@ _URL_REGEX = re.compile(r"(?:https?://|www\.)[^\s<>\"'\)\]]+", re.IGNORECASE)
 _BARE_DOMAIN_REGEX = re.compile(
     r"(?<![/@\w])(?:[a-z0-9-]+\.)+"
     r"(?:com|in|co\.in|gov\.in|org\.in|nic\.in|sbi|xyz|top|click|online|site|"
-    r"ly|io|co|me|gy|gg|ltd|net|org|info|biz|app|shop|store|live|pro|vip|icu|link|invalid)"
+    r"ly|io|co|me|gy|gg|ltd|net|org|info|biz|app|shop|store|live|pro|vip|icu|link|invalid|dev)"
     r"(?:/[^\s<>\"'\)\]]*)?",
+    re.IGNORECASE,
+)
+_PHONE_FALLBACK_REGEX = re.compile(
+    r"(?<!\d)(?:\+91[\s\-]?)?(?:[6-9]\d{4}[\s\-]?\d{5}|[6-9]\d{2}[\s\-]?\d{3}[\s\-]?\d{4})(?!\d)"
+)
+_DYNAMIC_URGENCY_REGEX = re.compile(
+    r"\b(?:(?:within|in)\s+(?:\d+|an?|one|two)\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours)|"
+    r"expires?\s+in\s+\d+\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours)|"
+    r"today\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?|right\s+now)\b",
+    re.IGNORECASE,
+)
+_QR_MENTION_REGEX = re.compile(
+    r"\b(?:scan\s+(?:the\s+|this\s+)?(?:attached\s+|below\s+|this\s+)?qr|qr\s*code)\b",
+    re.IGNORECASE,
+)
+_ENTER_PIN_REGEX = re.compile(
+    r"\b(?:enter|type|input|put|share)\s+(?:your\s+)?(?:upi\s+)?(?:m?pin)\b|\bupi\s+pin\b",
+    re.IGNORECASE,
+)
+_ACCOUNT_SUSPEND_REGEX = re.compile(
+    r"\b(?:net\s*banking|account|bank|card|upi|kyc|pan)\b.{0,50}"
+    r"\b(?:suspend\w*|block\w*|deactivat\w*|freez\w*|frozen|terminat\w*|restrict\w*|hold)\b",
+    re.IGNORECASE,
+)
+_JOB_CONTEXT_REGEX = re.compile(
+    r"\b(?:job|jobs|hiring|shortlisted|interview|vacancy|careers|associate|analyst|"
+    r"remote\s+assistants?|part[\s\-]*time|work\s+from\s+home|offer\s+letter|onboarding|recruitment)\b",
+    re.IGNORECASE,
+)
+_JOB_FEE_REGEX = re.compile(
+    r"\b(?:(?:background\s+)?verification\s+(?:fee|deposit|charge)|"
+    r"(?:security|registration|training|interview|onboarding|processing)\s+(?:fee|deposit|charge)|"
+    r"refundable\s+(?:deposit|fee)|100%\s*refundable|interview\s+pass)\b",
+    re.IGNORECASE,
+)
+_ONLINE_TASK_SCAM_REGEX = re.compile(
+    r"\b(?:subscribe\s+to\s+youtube|like\s+youtube\s+videos?|rate\s+google\s+maps|"
+    r"google\s+maps\s+(?:review|rating)|per\s+task|prepaid\s+task|telegram\s+task|"
+    r"hotel\s+review\s+job|zero\s+investment)\b",
+    re.IGNORECASE,
+)
+_ARREST_AUTHORITY_REGEX = re.compile(
+    r"\b(?:digital\s+arrest|arrest\s+warrant|non[\s\-]*bailable|avoid\s+arrest|"
+    r"cbi\s+officer|cyber\s+(?:cell|officer|crime)|enforcement\s+directorate|"
+    r"narcotics\s+bureau|trai\s+final\s+warning|fir\s+(?:has\s+been\s+)?(?:filed|registered))\b",
+    re.IGNORECASE,
+)
+_COERCIVE_CHANNEL_REGEX = re.compile(
+    r"\b(?:skype\s+id|skype\s+verification|whatsapp\s+video\s+call|video\s+call|"
+    r"record\s+your\s+statement|deactivated\s+in\s+\d+|fake\s+passports?|mdma|"
+    r"money\s+laundering|rbi\s+safe\s+account|seized\s+at)\b",
+    re.IGNORECASE,
+)
+_GOV_CHALLAN_REGEX = re.compile(
+    r"\b(?:e[\s\-]*challan|traffic\s+challan|parivahan|rto\.?morth|morth|vehicle\s+[a-z]{2}\d{2}[a-z]{1,2}\d{4})\b",
     re.IGNORECASE,
 )
 _TRAILING_URL_PUNCT = ".,;:!?)']}\"'"
 
+_FREE_HOSTING_DOMAINS = {
+    "vercel.app", "netlify.app", "pages.dev", "web.app", "firebaseapp.com",
+    "blogspot.com", "workers.dev", "ngrok-free.app", "ngrok.io",
+    "replit.app", "glitch.me", "weebly.com", "wixsite.com", "000webhostapp.com",
+}
 _PHISHING_PATH_TOKENS = (
     "/register", "/login", "/signin", "/verify", "/claim", "/update", "/kyc", "/reward", "/redeem",
 )
 _URL_LURE_TOKENS = (
     "free", "claim", "reward", "secure", "verify", "prize", "trip", "bonus",
-    "kyc", "refund", "gift", "cashback", "winner", "lottery", "update", "loan",
+    "kyc", "refund", "gift", "cashback", "winner", "lottery", "update", "loan", "onboard", "challan",
 )
 _GIVEAWAY_PHRASES = (
     "free trip", "free dubai", "first free", "claim your free", "register now on this link",
     "claim your prize", "claim your reward", "won a free", "free iphone", "free gift card",
+)
+_RECEIVE_LURE_WORDS = (
+    "receive", "cashback", "refund", "prize", "won", "reward", "voucher",
+    "credit", "credited", "claim", "release", "released", "to your account",
+    "into your account", "army account", "business army",
+    "paise milenge", "कैशबैक", "रिफंड", "इनाम", "वापस",
+)
+_QR_FEE_LURE_WORDS = (
+    "pay", "fee", "redelivery", "customs", "charge", "challan", "update", "penalty", "fine",
 )
 
 
@@ -49,20 +115,6 @@ def _normalize_url_text(text: str) -> str:
             break
         normalized = updated
     return normalized
-
-def _is_public_url(url: str) -> bool:
-    try:
-        host = urlparse(url).hostname
-        if not host or host.lower() in {"localhost", "0.0.0.0"}:
-            return False
-        for info in socket.getaddrinfo(host, None):
-            ip = ipaddress.ip_address(info[4][0])
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
-                return False
-        return True
-    except Exception:
-        return False
-
 
 
 class DeterministicRuleEngine:
@@ -92,7 +144,6 @@ class DeterministicRuleEngine:
     async def _expand_url(self, raw_url: str) -> str:
         url = raw_url if raw_url.lower().startswith("http") else f"https://{raw_url}"
         headers = {"User-Agent": "Mozilla/5.0 (compatible; PhishGuardIN/1.0)"}
-        if not _is_public_url(url): return url
         try:
             async with httpx.AsyncClient(
                 follow_redirects=True, timeout=4.0, headers=headers
@@ -160,7 +211,10 @@ class DeterministicRuleEngine:
 
         raw_urls = list(dict.fromkeys(extracted_urls))
         has_url = len(raw_urls) > 0
-        has_phone = "[REDACTED_PHONE]" in sanitized_text
+        has_phone = (
+            "[REDACTED_PHONE]" in sanitized_text
+            or bool(_PHONE_FALLBACK_REGEX.search(normalized_text))
+        )
         has_bad_url = False
 
         for raw_url in raw_urls:
@@ -215,12 +269,18 @@ class DeterministicRuleEngine:
                 url_is_bad = True
                 suspicious_domains.append(registered_domain or raw_domain)
 
+            if registered_domain in _FREE_HOSTING_DOMAINS or full_host.endswith("sites.google.com"):
+                flags.append("free_hosting_url")
+                score += 0.40
+                url_is_bad = True
+                suspicious_domains.append(full_host or registered_domain)
+
             for brand, official_list in self.official_brand_domains.items():
                 if brand in full_host and registered_domain not in official_list:
                     flags.append("brand_spoofing")
                     score += 0.55
                     url_is_bad = True
-                    suspicious_domains.append(registered_domain or raw_domain)
+                    suspicious_domains.append(full_host or registered_domain or raw_domain)
                     break
 
             # Structural & unencrypted http:// heuristics for non-official URLs
@@ -272,8 +332,10 @@ class DeterministicRuleEngine:
             flags.append("personal_callback_phone")
             score += 0.40
 
-        # 3. Urgency Pressure Signals
-        if any(trigger in lower_text for trigger in self.urgency_triggers):
+        # 3. Urgency Pressure Signals (keyword list + dynamic time windows)
+        if any(trigger in lower_text for trigger in self.urgency_triggers) or bool(
+            _DYNAMIC_URGENCY_REGEX.search(lower_text)
+        ):
             flags.append("urgency_pressure")
             score += 0.20
 
@@ -311,6 +373,61 @@ class DeterministicRuleEngine:
             flags.append("overseas_job_trafficking_risk")
             score += 0.80
 
+        # 3e. Fake Corporate Job Fee / Deposit & Online Task Job Scams
+        has_job_context = bool(_JOB_CONTEXT_REGEX.search(lower_text))
+        if has_job_context and bool(_JOB_FEE_REGEX.search(lower_text)):
+            flags.append("job_fee_scam")
+            score += 0.75
+
+        if bool(_ONLINE_TASK_SCAM_REGEX.search(lower_text)) and (
+            has_job_context
+            or "earn" in lower_text
+            or "telegram" in lower_text
+            or "whatsapp" in lower_text
+            or "bonus" in lower_text
+        ):
+            flags.append("online_task_job_scam")
+            score += 0.75
+
+        # 3f. Digital Arrest / Police / TRAI / Customs Coercion Threats
+        has_arrest_authority = bool(_ARREST_AUTHORITY_REGEX.search(lower_text))
+        has_coercive_channel = bool(_COERCIVE_CHANNEL_REGEX.search(lower_text))
+        if has_arrest_authority and (has_coercive_channel or has_phone or "urgency_pressure" in flags):
+            flags.append("digital_arrest_threat")
+            score += 0.80
+
+        # 3g. Fake Government E-Challan / Parivahan Portal
+        if bool(_GOV_CHALLAN_REGEX.search(lower_text)) and (
+            (has_url and not official_domains) or has_bad_url or has_phone
+        ):
+            flags.append("fake_gov_challan")
+            score += 0.55
+            has_bad_url = True
+
+        # 3h. Text-based UPI PIN / QR Receive Trap & QR Fee Lure
+        has_receive_lure = any(w in lower_text for w in _RECEIVE_LURE_WORDS)
+        has_qr_mention = bool(_QR_MENTION_REGEX.search(lower_text))
+        has_enter_pin = bool(_ENTER_PIN_REGEX.search(lower_text))
+
+        if has_enter_pin and (has_receive_lure or has_qr_mention):
+            flags.append("upi_pin_receive_scam")
+            score += 0.80
+
+        if has_qr_mention:
+            if has_receive_lure or has_enter_pin:
+                flags.append("upi_qr_receive_scam")
+                score += 0.80
+            elif any(w in lower_text for w in _QR_FEE_LURE_WORDS):
+                flags.append("qr_fee_lure")
+                score += 0.45
+
+        # 3i. Account / NetBanking / KYC Suspension Threat
+        if bool(_ACCOUNT_SUSPEND_REGEX.search(lower_text)) and not any(
+            phrase in lower_text for phrase in self.safe_branch_phrases
+        ):
+            flags.append("account_suspension_threat")
+            score += 0.35
+
         # 4. Detect Mentioned Brand (earliest whole-word match)
         detected_brand = self._detect_primary_brand(lower_text)
 
@@ -336,14 +453,10 @@ class DeterministicRuleEngine:
             trust_signals.append("legit_security_disclaimer")
             trust_discount += 0.40
 
-        # 5b. UPI QR Payment Detection
+        # 5b. Decoded UPI QR Payment Detection (from image scans)
         if "[QR_UPI_PAYMENT]" in sanitized_text:
             flags.append("upi_qr_payment")
-            receive_lure_words = (
-                "receive", "cashback", "refund", "prize", "won", "reward",
-                "credit", "claim", "paise milenge", "कैशबैक", "रिफंड", "इनाम", "वापस",
-            )
-            if any(w in lower_text for w in receive_lure_words):
+            if has_receive_lure:
                 flags.append("upi_qr_receive_scam")
                 score += 0.80
             elif (
@@ -387,8 +500,20 @@ class DeterministicRuleEngine:
                 else:
                     score += min(0.50, 0.25 * best_hits)
 
-        if "overseas_job_trafficking_risk" in flags or "overseas_job_unverified" in flags:
+        if "digital_arrest_threat" in flags:
+            best_category = ScamCategory.DIGITAL_ARREST
+        elif "overseas_job_trafficking_risk" in flags or "overseas_job_unverified" in flags:
             best_category = ScamCategory.JOB_TRAFFICKING_SCAM
+        elif "job_fee_scam" in flags or "online_task_job_scam" in flags:
+            best_category = ScamCategory.JOB_SCAM
+        elif "upi_pin_receive_scam" in flags or "upi_qr_receive_scam" in flags:
+            best_category = ScamCategory.UPI_LOTTERY
+        elif "fake_gov_challan" in flags:
+            best_category = ScamCategory.GENERIC_SCAM
+        elif "account_suspension_threat" in flags and best_category in {
+            None, ScamCategory.SAFE, ScamCategory.PROMOTIONAL, ScamCategory.GENERIC_SCAM
+        }:
+            best_category = ScamCategory.BANK_KYC
         elif "unsolicited_loan_lure" in flags and best_category in {
             None, ScamCategory.SAFE, ScamCategory.PROMOTIONAL, ScamCategory.GENERIC_SCAM
         }:
@@ -405,9 +530,6 @@ class DeterministicRuleEngine:
 
         if "official_domain_only" in trust_signals and is_promo_like and not has_bad_url:
             best_category = ScamCategory.PROMOTIONAL
-
-        if "upi_qr_receive_scam" in flags:
-            best_category = ScamCategory.UPI_LOTTERY
 
         net_score = max(0.0, min(1.0, score - trust_discount))
         return RuleCheckResult(
